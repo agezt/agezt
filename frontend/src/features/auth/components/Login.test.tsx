@@ -4,12 +4,15 @@ import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-libra
 
 const getJSON = vi.fn();
 const postJSON = vi.fn();
-vi.mock("@/app/api", () => ({
+vi.mock("@/app/api", async (orig) => ({
+  HTTPError: (await orig<typeof import("@/app/api")>()).HTTPError,
   getJSON: (...a: unknown[]) => getJSON(...a),
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
 import { AuthGate, Login } from "./Login";
+import { HTTPError } from "@/app/api";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/v2/dialog";
 import { onSignedIn, tellSignedOut } from "@/app/api/signed-out";
 
 afterEach(cleanup);
@@ -118,7 +121,45 @@ describe("Login", () => {
   });
 });
 
+describe("a refused password", () => {
+  it.each([
+    [401, "That is not the password."],
+    [429, "Too many wrong tries"],
+  ])("says what %i means", async (status, words) => {
+    postJSON.mockRejectedValue(new HTTPError(status, "/api/login", `HTTP ${status}`));
+    render(<Login onAuthed={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Console password"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock console" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain(words));
+  });
+});
+
 describe("a restart while the page is open", () => {
+  it("leaves an open dialog open, whatever is done on the lock", async () => {
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: true });
+    const close = vi.fn();
+    render(
+      <AuthGate>
+        <Dialog open onOpenChange={close}>
+          <DialogContent>
+            <DialogTitle>Edit</DialogTitle>
+            <DialogDescription>half written</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      </AuthGate>,
+    );
+    await screen.findByText("half written");
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20)))); // Radix listens a tick later
+    getJSON.mockResolvedValue({ password_required: true, authed: false });
+    act(() => tellSignedOut());
+    const field = await screen.findByLabelText("Console password");
+    fireEvent.pointerDown(field);
+    fireEvent.focusIn(field);
+    fireEvent.keyDown(field, { key: "Escape" });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(close).not.toHaveBeenCalled();
+  });
+
   const page = (
     <AuthGate>
       <input aria-label="draft" />
@@ -134,7 +175,8 @@ describe("a restart while the page is open", () => {
     getJSON.mockResolvedValueOnce({ password_required: true, authed: false });
     act(() => tellSignedOut());
     expect(await screen.findByText(/AGEZT was restarted/)).toBeTruthy();
-    expect(container.inert).toBe(true);
+    expect(container.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText("Console password"));
 
     // The stream keeps asking; that must not take the password away.
     getJSON.mockResolvedValue({ password_required: true, authed: false });
@@ -155,7 +197,7 @@ describe("a restart while the page is open", () => {
     await act(async () => late({ password_required: true, authed: false }));
     expect(screen.queryByText("Console locked")).toBeNull();
     expect(back).toHaveBeenCalledTimes(1);
-    expect(container.inert).toBe(false);
+    expect(container.hasAttribute("inert")).toBe(false);
     expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("half a letter");
     off();
   });

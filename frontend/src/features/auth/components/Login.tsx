@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
-import { getJSON, postJSON } from "@/app/api";
+import { HTTPError, getJSON, postJSON } from "@/app/api";
 import { onSignedOut, tellSignedIn } from "@/app/api/signed-out";
 import { Face } from "@/components/Face";
 import type { FaceMood } from "@/lib/agent";
@@ -85,9 +85,11 @@ function Above({ children }: { children: React.ReactNode }) {
     el.className = "pointer-events-auto";
     return el;
   });
+  // The lock is drawn once its place is in the page: a field takes the focus only there.
+  const [placed, setPlaced] = useState(false);
   useLayoutEffect(() => {
-    const rest = ([...document.body.children] as HTMLElement[]).filter((el) => !el.inert);
-    for (const el of rest) el.inert = true;
+    const rest = [...document.body.children].filter((el) => !el.hasAttribute("inert"));
+    for (const el of rest) el.setAttribute("inert", "");
     document.body.append(place);
     const quiet = (e: Event) => e.stopPropagation();
     const noise = ["pointerdown", "mousedown", "touchstart", "click", "focusin", "focusout"];
@@ -97,14 +99,15 @@ function Above({ children }: { children: React.ReactNode }) {
       if (e.key === "Escape") e.stopImmediatePropagation();
     };
     window.addEventListener("keydown", escape, true);
+    setPlaced(true);
     return () => {
       for (const name of noise) place.removeEventListener(name, quiet);
       window.removeEventListener("keydown", escape, true);
       place.remove();
-      for (const el of rest) el.inert = false;
+      for (const el of rest) el.removeAttribute("inert");
     };
   }, [place]);
-  return createPortal(children, place);
+  return placed ? createPortal(children, place) : null;
 }
 
 /** NewLink is for a console without a password: only a new link opens it. */
@@ -169,7 +172,14 @@ export function Login({ onAuthed, again }: { onAuthed: () => void; again?: boole
       }
       onAuthed();
     } catch (e) {
-      setErr((e as Error).message || "That did not work. Try again.");
+      const status = e instanceof HTTPError ? e.status : 0;
+      setErr(
+        status === 401
+          ? "That is not the password."
+          : status === 429
+            ? "Too many wrong tries. Wait five minutes, then try again."
+            : (e as Error).message || "That did not work. Try again.",
+      );
     } finally {
       setBusy(false);
     }

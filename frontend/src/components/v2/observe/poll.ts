@@ -20,6 +20,7 @@
 // says both: "these are the last values this page read, not a current
 // reading".
 import * as React from "react";
+import { onSignedIn } from "@/app/api/signed-out";
 
 export interface Polled<T> {
   /** The last value that was read successfully. Null before the first one. */
@@ -77,8 +78,11 @@ export function usePolled<T>(
 
     void read();
     const timer = setInterval(() => void read(), intervalMs);
+    // After a login the last answer is a refusal, and the next turn may be a minute away.
+    const off = onSignedIn(() => void read());
     return () => {
       stopped = true;
+      off();
       clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

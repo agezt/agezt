@@ -190,6 +190,8 @@ const DialogContent = React.forwardRef<
       if (!panel) return;
       if (event.key !== "Escape") return;
       if (!isTopmostModal(panel)) return;
+      // The lock of the console lies over it: the key is not for this panel.
+      if (panel.closest("[inert]")) return;
       onEscapeKeyDown?.(event);
       if (event.defaultPrevented) return;
       event.preventDefault();
