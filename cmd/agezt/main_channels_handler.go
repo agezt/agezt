@@ -26,7 +26,7 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 		intent := msg.Text
 		chat := toolapi.Conversation{Channel: msg.ChannelKind, Account: channel.InstanceFromContext(hctx), ChatID: msg.ChannelID, Thread: msg.ThreadID, Sender: msg.Sender}
 		hctx = resume.WithAnswerTo(toolapi.WithConversation(hctx, chat), chat)
-		if h := channel.ConversationHistory(k.Journal(), msg.ChannelKind, msg.ChannelID, msg.ThreadID, msg.Sender, limit); h != "" {
+		if h := channel.ConversationHistory(k.Journal(), msg.ChannelKind, msg.ChannelID, msg.ThreadID, msg.Sender, corr, limit); h != "" {
 			intent = h
 		}
 		// Inbound image attachments (M247): forward them to the run the same way
@@ -75,6 +75,8 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 		if private {
 			hctx = runctx.WithAnswerWanted(hctx)
 		}
+		// From here on the run has a ticket, and that outlives a restart.
+		hctx = resume.WithOnStart(hctx, func() { channel.HandedOver(hctx) })
 		text, rerr := k.RunnerService().RunWith(hctx, corr, intent)
 		if private && rerr == nil && strings.TrimSpace(text) == "" {
 			text = "I am done, but the model gave no answer in words."

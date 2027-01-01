@@ -277,7 +277,7 @@ func TestAGroupIsNotThePrivateChat(t *testing.T) {
 	group.Envelope.DataMessage.GroupInfo.GroupID = "G1"
 	c.handleInbound(context.Background(), group)
 	c.handleInbound(context.Background(), group)
-	h := channel.ConversationHistory(j, "signal", "+1", "G1", "+1", 10)
+	h := channel.ConversationHistory(j, "signal", "+1", "G1", "+1", "", 10)
 	if strings.Contains(h, "secret") || !strings.Contains(h, "assistant: re hello all") {
 		t.Errorf("group history:\n%s", h)
 	}

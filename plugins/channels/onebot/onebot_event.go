@@ -67,11 +67,11 @@ func parseEvent(e onebotBody) (inbound, bool) {
 	}
 	clean, media := extractCQMedia(text)
 	return inbound{
-		sender: user,
-		target: target,
-		text:   strings.TrimSpace(clean),
-		id:     e.MessageID.String(),
-		media:  media,
+		Sender: user,
+		Target: target,
+		Text:   strings.TrimSpace(clean),
+		ID:     e.MessageID.String(),
+		Media:  media,
 	}, true
 }
 
@@ -126,7 +126,7 @@ func extractCQMedia(raw string) (string, []obMedia) {
 			kind = "audio"
 		}
 		if u := cqURLRe.FindStringSubmatch(m[2]); u != nil {
-			media = append(media, obMedia{kind: kind, url: cqUnescape(u[1])})
+			media = append(media, obMedia{Kind: kind, URL: cqUnescape(u[1])})
 		}
 	}
 	return cqRe.ReplaceAllString(raw, ""), media

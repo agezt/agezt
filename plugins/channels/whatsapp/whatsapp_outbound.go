@@ -224,9 +224,9 @@ type waWebhook struct {
 }
 
 type inboundMsg struct {
-	from, id, text string
-	audioID        string // set for voice/audio messages (Cloud API media id)
-	imageID        string // set for image messages (Cloud API media id)
+	From, ID, Text string
+	AudioID        string // set for voice/audio messages (Cloud API media id)
+	ImageID        string // set for image messages (Cloud API media id)
 }
 
 // messages flattens the nested webhook envelope to the messages it carries.
@@ -239,7 +239,7 @@ func (w waWebhook) messages() []inboundMsg {
 			for _, m := range ch.Value.Messages {
 				switch m.Type {
 				case "text":
-					out = append(out, inboundMsg{from: m.From, id: m.ID, text: m.Text.Body})
+					out = append(out, inboundMsg{From: m.From, ID: m.ID, Text: m.Text.Body})
 				case "audio", "voice":
 					// WhatsApp Cloud API tags voice notes as type "audio" with
 					// audio.voice=true; some shapes use a "voice" object. Accept both.
@@ -247,9 +247,9 @@ func (w waWebhook) messages() []inboundMsg {
 					if id == "" {
 						id = m.Voice.ID
 					}
-					out = append(out, inboundMsg{from: m.From, id: m.ID, audioID: id})
+					out = append(out, inboundMsg{From: m.From, ID: m.ID, AudioID: id})
 				case "image":
-					out = append(out, inboundMsg{from: m.From, id: m.ID, text: m.Image.Caption, imageID: m.Image.ID})
+					out = append(out, inboundMsg{From: m.From, ID: m.ID, Text: m.Image.Caption, ImageID: m.Image.ID})
 				}
 			}
 		}

@@ -143,7 +143,7 @@ func (c *Channel) Handler() http.Handler {
 // ctx is cancelled. Empty Addr → outbound-only (blocks until ctx is done so the
 // daemon's lifecycle is uniform).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -221,7 +221,8 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// there is a number to send it from.
 	var claimed atomic.Bool // by whoever is first: the answer, or giving up on it
 	ready := make(chan string, 1)
-	taken := c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: "sms", Key: from, Known: true, Run: func(ctx context.Context) {
+	job := c.job(texted{From: from, Text: text, SID: sid})
+	job.Run = func(ctx context.Context) {
 		defer close(ready)
 		reply, corr := c.answer(ctx, msg)
 		if reply == "" {
@@ -234,8 +235,8 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		channel.Deliver(ctx, corr, func() error { return c.send(ctx, out, corr) })
-	}})
-	if !taken {
+	}
+	if !c.work.Do(r.Context(), job) {
 		channel.Acknowledge(w, false)
 		return
 	}
@@ -257,6 +258,31 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		reply = <-ready // it was just coming
 	}
 	writeTwiML(w, reply)
+}
+
+// texted is an allowed message.
+type texted struct{ From, Text, SID string }
+
+// job is the work on a message whose webhook request is over.
+func (c *Channel) job(m texted) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "sms",
+		Key:       m.From,
+		Known:     c.allow.Allows(m.From),
+		Message:   m,
+		Run: func(ctx context.Context) {
+			if m.SID != "" {
+				c.dedup.seenBefore(m.SID)
+			}
+			reply, corr := c.answer(ctx, channel.UnifiedMessage{ChannelKind: "sms", ChannelID: m.From, Sender: m.From, Text: m.Text})
+			if reply == "" {
+				return
+			}
+			out := channel.Outbound{ChannelID: m.From, Text: reply, Priority: channel.PriorityNotify}
+			channel.Deliver(ctx, corr, func() error { return c.send(ctx, out, corr) })
+		},
+	}
 }
 
 // answer runs the agent for one message. An empty reply means there is nothing

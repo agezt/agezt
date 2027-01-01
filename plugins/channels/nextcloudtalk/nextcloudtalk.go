@@ -128,7 +128,7 @@ func (c *Channel) Handler() http.Handler {
 // Start serves the inbound webhook on cfg.Addr until ctx is cancelled. An empty
 // Addr makes the channel outbound-only (blocks until ctx is done).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -188,31 +188,43 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	taken := c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: m.token + " " + m.sender, Known: c.allow.Allows(m.token), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+	taken := c.work.Do(r.Context(), c.job(m))
 	channel.Acknowledge(w, taken)
 }
 
 // inbound is one normalized inbound message.
 type inbound struct {
-	token  string // conversation token (reply target + allowlist key)
-	sender string // actor id, e.g. "users/alice"
-	text   string
-	id     string // message id, for dedup
+	Token  string // conversation token (reply target + allowlist key)
+	Sender string // actor id, e.g. "users/alice"
+	Text   string
+	ID     string // message id, for dedup
+}
+
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   c.Name(),
+		Key:       m.Token + " " + m.Sender,
+		Known:     c.allow.Allows(m.Token),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.token == "" || strings.TrimSpace(m.text) == "" {
+	if m.Token == "" || strings.TrimSpace(m.Text) == "" {
 		return
 	}
-	allowed := c.allow.Allows(m.token)
-	if allowed && m.id != "" && c.seenBefore(m.token+":"+m.id) {
+	allowed := c.allow.Allows(m.Token)
+	if allowed && m.ID != "" && c.seenBefore(m.Token+":"+m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "nextcloudtalk",
-		ChannelID:    m.token,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.Token,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
@@ -228,7 +240,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	channel.Deliver(ctx, corr, func() error { return c.send(ctx, m.token, reply, corr) })
+	channel.Deliver(ctx, corr, func() error { return c.send(ctx, m.Token, reply, corr) })
 }
 
 // verify checks hex(HMAC-SHA256(secret, random || body)) == signature, constant

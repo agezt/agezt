@@ -102,7 +102,7 @@ func (c *Channel) Name() string { return c.cfg.Kind }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -136,17 +136,17 @@ func (c *Channel) Handler() http.Handler {
 }
 
 type inbound struct {
-	sender string // user_id, the allowlist key
-	target string // reply target: "private:<id>" or "group:<id>"
-	text   string
-	id     string // message_id for dedup
-	media  []obMedia
+	Sender string // user_id, the allowlist key
+	Target string // reply target: "private:<id>" or "group:<id>"
+	Text   string
+	ID     string // message_id for dedup
+	Media  []obMedia
 }
 
 // obMedia is one inbound media segment extracted from CQ codes.
 type obMedia struct {
-	kind string // "image" | "audio"
-	url  string
+	Kind string // "image" | "audio"
+	URL  string
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -178,33 +178,45 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	if m, ok := parseEvent(b); ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.target + " " + m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.Target + " " + m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || (strings.TrimSpace(m.text) == "" && len(m.media) == 0) {
+	if m.Sender == "" || (strings.TrimSpace(m.Text) == "" && len(m.Media) == 0) {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  c.cfg.Kind,
-		ChannelID:    m.target,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.Target,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound media: fetch each CQ image/record URL (allowlisted senders only) so
 	// images reach a vision model and voice clips are transcribed.
 	if allowed {
-		for _, md := range m.media {
-			if du := c.fetchMedia(ctx, md.url); du != "" {
-				if md.kind == "audio" {
+		for _, md := range m.Media {
+			if du := c.fetchMedia(ctx, md.URL); du != "" {
+				if md.Kind == "audio" {
 					msg.Audio = append(msg.Audio, du)
 				} else {
 					msg.Images = append(msg.Images, du)
@@ -226,7 +238,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.target, Text: reply, Priority: channel.PriorityNotify})
+		return c.Send(ctx, channel.Outbound{ChannelID: m.Target, Text: reply, Priority: channel.PriorityNotify})
 	})
 }
 

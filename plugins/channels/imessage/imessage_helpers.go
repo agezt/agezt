@@ -19,7 +19,7 @@ import (
 // fetchAttachmentData downloads a BlueBubbles attachment by guid and returns it
 // as an inline data: URL. Best-effort: returns "" on any failure.
 func (c *Channel) fetchAttachmentData(ctx context.Context, a imAttachment) string {
-	endpoint := c.base + "/api/v1/attachment/" + url.PathEscape(a.guid) + "/download"
+	endpoint := c.base + "/api/v1/attachment/" + url.PathEscape(a.GUID) + "/download"
 	if c.cfg.Password != "" {
 		endpoint += "?password=" + url.QueryEscape(c.cfg.Password)
 	}
@@ -39,7 +39,7 @@ func (c *Channel) fetchAttachmentData(ctx context.Context, a imAttachment) strin
 	if err != nil || len(data) == 0 || len(data) > 16<<20 {
 		return ""
 	}
-	mime := a.mime
+	mime := a.Mime
 	if mime == "" {
 		mime = resp.Header.Get("Content-Type")
 	}
@@ -119,14 +119,14 @@ func parseWebhook(w imessageWebhook) (inbound, bool) {
 		if a.GUID == "" {
 			continue
 		}
-		atts = append(atts, imAttachment{guid: a.GUID, mime: a.MimeType, name: a.TransferName})
+		atts = append(atts, imAttachment{GUID: a.GUID, Mime: a.MimeType, Name: a.TransferName})
 	}
 	return inbound{
-		chatGUID:    chat,
-		sender:      w.Data.Handle.Address,
-		text:        w.Data.Text,
-		id:          w.Data.GUID,
-		attachments: atts,
+		ChatGUID:    chat,
+		Sender:      w.Data.Handle.Address,
+		Text:        w.Data.Text,
+		ID:          w.Data.GUID,
+		Attachments: atts,
 	}, true
 }
 

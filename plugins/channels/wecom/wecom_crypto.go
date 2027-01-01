@@ -87,13 +87,13 @@ func parseMessage(plain []byte) (inbound, bool) {
 	if err := xml.Unmarshal(plain, &x); err != nil {
 		return inbound{}, false
 	}
-	in := inbound{sender: x.FromUserName, text: strings.TrimSpace(x.Content), id: x.MsgID}
+	in := inbound{Sender: x.FromUserName, Text: strings.TrimSpace(x.Content), ID: x.MsgID}
 	switch x.MsgType {
 	case "", "text":
 	case "image":
-		in.mediaID, in.mediaType = x.MediaID, "image"
+		in.MediaID, in.MediaType = x.MediaID, "image"
 	case "voice":
-		in.mediaID, in.mediaType = x.MediaID, "audio"
+		in.MediaID, in.MediaType = x.MediaID, "audio"
 	default:
 		return inbound{}, false
 	}

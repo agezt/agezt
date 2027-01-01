@@ -82,10 +82,11 @@ func rangeBack(r EventRanger, text string, fn func(*event.Event) bool) {
 // interrupted) is part of the conversation too, for the person it was for: "do
 // the second one" may be a reply to it. Only the last few count.
 //
-// The current inbound message is already journaled by the time a handler runs,
-// so it appears as the final `user:` line — the agent replies to it with the
-// preceding turns as context.
-func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string, limit int) string {
+// The current inbound message, whose run is corr, is already journaled by the time
+// a handler runs. It appears as the final `user:` line, also when it waited for an
+// answer that was given since: the agent replies to it with the preceding turns as
+// context.
+func ConversationHistory(r EventRanger, kind, channelID, threadID, sender, corr string, limit int) string {
 	if r == nil || limit <= 0 || channelID == "" {
 		return ""
 	}
@@ -143,7 +144,7 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 				return command != "new"
 			}
 			if mine && strings.TrimSpace(p.Text) != "" {
-				turns = append(turns, histTurn{role: "user", text: clip(p.Text, maxHistoryCharsPerMsg)})
+				turns = append(turns, histTurn{role: "user", text: clip(p.Text, maxHistoryCharsPerMsg), corr: e.CorrelationID})
 				known++
 			}
 			return known < max(limit, 2) || waiting > 0
@@ -169,6 +170,10 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 	})
 	turns = slices.DeleteFunc(turns, func(t histTurn) bool { return t.waiting || t.dropped })
 	slices.Reverse(turns)
+	current := func(t histTurn) bool { return corr != "" && t.role == "user" && t.corr == corr }
+	if i := slices.IndexFunc(turns, current); i >= 0 {
+		turns = append(slices.Delete(slices.Clone(turns), i, i+1), turns[i])
+	}
 
 	if len(turns) <= 1 {
 		return "" // no prior context; caller uses the raw message

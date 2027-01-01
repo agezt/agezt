@@ -17,7 +17,7 @@ func TestConversationHistory_SkipsMalformedPayload(t *testing.T) {
 		ev(event.KindChannelInbound, "telegram", "9", "hi"),
 		ev(event.KindChannelOutbound, "telegram", "9", "hello"),
 	}}
-	got := ConversationHistory(r, "telegram", "9", "", "", 10)
+	got := ConversationHistory(r, "telegram", "9", "", "", "", 10)
 	if got == "" {
 		t.Fatal("expected a transcript ignoring the malformed event")
 	}

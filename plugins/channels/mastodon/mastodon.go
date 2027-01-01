@@ -92,7 +92,7 @@ func (c *Channel) Name() string { return "mastodon" }
 // mentions until ctx is cancelled. With no handler it still blocks so the
 // daemon's lifecycle is uniform (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.server == "" || c.token == "" || c.handler == nil {
 		<-ctx.Done()
 		return nil
@@ -159,7 +159,19 @@ func (c *Channel) poll(ctx context.Context) {
 		if newerID(n.ID, c.since) {
 			c.since = n.ID
 		}
-		c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "mastodon", Key: n.Status.Account.Acct, Known: c.allow.Allows(strings.TrimSpace(n.Status.Account.Acct)), Run: func(ctx context.Context) { c.dispatch(ctx, n) }})
+		c.work.Wait(ctx, c.job(n))
+	}
+}
+
+// job is the work on one message.
+func (c *Channel) job(n notification) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "mastodon",
+		Key:       n.Status.Account.Acct,
+		Known:     c.allow.Allows(strings.TrimSpace(n.Status.Account.Acct)),
+		Message:   n,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, n) },
 	}
 }
 

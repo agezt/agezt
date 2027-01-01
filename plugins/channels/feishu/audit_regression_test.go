@@ -25,12 +25,12 @@ func TestDispatch_StrangersDoNotEvictDedup(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	ch.dispatch(ctx, inbound{sender: "allowed", chatID: "oc_1", id: "m1", text: "hi"})
-	ch.dispatch(ctx, inbound{sender: "allowed", chatID: "oc_1", id: "m1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "allowed", ChatID: "oc_1", ID: "m1", Text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "allowed", ChatID: "oc_1", ID: "m1", Text: "hi"})
 	for i := 0; i < dedupCapacity+16; i++ {
-		ch.dispatch(ctx, inbound{sender: "stranger", chatID: "oc_2", id: fmt.Sprintf("s-%d", i), text: "x"})
+		ch.dispatch(ctx, inbound{Sender: "stranger", ChatID: "oc_2", ID: fmt.Sprintf("s-%d", i), Text: "x"})
 	}
-	ch.dispatch(ctx, inbound{sender: "allowed", chatID: "oc_1", id: "m1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "allowed", ChatID: "oc_1", ID: "m1", Text: "hi"})
 	if ran.Load() != 1 {
 		t.Fatalf("ran = %d, want 1", ran.Load())
 	}

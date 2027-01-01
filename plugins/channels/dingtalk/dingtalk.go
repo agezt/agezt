@@ -84,7 +84,7 @@ func (c *Channel) Name() string { return "dingtalk" }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -119,13 +119,13 @@ func (c *Channel) Handler() http.Handler {
 
 // inbound is one normalized inbound DingTalk message.
 type inbound struct {
-	sender   string // senderStaffId (fallback senderNick), the allowlist key
-	text     string
-	id       string // msgId for dedup
-	replyURL string // sessionWebhook to reply to
-	// group is the group it was written in, "" for a private chat: what a person says privately
-	// must not become context for a reply in a group.
-	group string
+	Sender   string // senderStaffId (fallback senderNick), the allowlist key
+	Text     string
+	ID       string // msgId for dedup
+	ReplyURL string // sessionWebhook to reply to
+	// Group is the Group it was written in, "" for a private chat: what a person says privately
+	// must not become context for a reply in a Group.
+	Group string
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -159,25 +159,37 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	if m, ok := parseInbound(b); ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || strings.TrimSpace(m.text) == "" {
+	if m.Sender == "" || strings.TrimSpace(m.Text) == "" {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "dingtalk",
-		ChannelID:    m.sender,
-		ThreadID:     m.group,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.Sender,
+		ThreadID:     m.Group,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
@@ -198,10 +210,10 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	// URL (guards against a forged inbound pointing us at an attacker/internal
 	// host — SSRF); otherwise fall back to the trusted configured robot webhook.
 	target := c.cfg.WebhookURL
-	if safeReplyURL(m.replyURL) {
-		target = m.replyURL
+	if safeReplyURL(m.ReplyURL) {
+		target = m.ReplyURL
 	}
-	channel.Deliver(ctx, corr, func() error { return c.sendTo(ctx, target, m.sender, reply) })
+	channel.Deliver(ctx, corr, func() error { return c.sendTo(ctx, target, m.Sender, reply) })
 }
 
 // Send posts out.Text to the custom-robot webhook (proactive briefs / agt send).

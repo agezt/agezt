@@ -37,6 +37,7 @@ const (
 	ctxKeyTry                             // the attempt an assured or retried run goes on with
 	ctxKeyTrack                           // where the loop around the run keeps its conversation
 	ctxKeyAnswerTo                        // the chat waiting for the run's answer
+	ctxKeyOnStart                         // what to call when the run starts
 )
 
 // WithSeed carries a suspended run's prior conversation and iteration into a
@@ -158,6 +159,12 @@ func OwnedKindFromCtx(ctx context.Context) (string, bool) {
 // ticket records it, so that a restart does not lose the answer with the caller.
 func WithAnswerTo(ctx context.Context, to toolapi.Conversation) context.Context {
 	return context.WithValue(ctx, ctxKeyAnswerTo, to)
+}
+
+// WithOnStart names what is called when the run starts: after its ticket was written, if it
+// has one. The caller can then forget what it would have needed to start the run again.
+func WithOnStart(ctx context.Context, started func()) context.Context {
+	return context.WithValue(ctx, ctxKeyOnStart, started)
 }
 
 // AnswerToFromCtx returns the chat waiting for the run's answer, if any.

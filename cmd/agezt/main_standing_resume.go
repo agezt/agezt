@@ -135,6 +135,10 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 		rctx = resume.WithTry(rctx, t.Kind, t.Try, t.Gap)
 		rctx = resume.WithSeed(rctx, resumeMessages(k.Journal(), t), t.Iter)
 
+		next := func() {}
+		if t.AnswerTo != nil && t.WakeScheduleID == "" && cutOff.turns != nil {
+			next = cutOff.turns.begin(t.Corr, *t.AnswerTo)
+		}
 		resumed++
 		_, _ = k.Bus().Publish(event.Spec{
 			Subject:       "run.resumed",
@@ -160,6 +164,7 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 				stopped = cutOff.follow(t.Corr, *t.AnswerTo)
 				defer stopped() // also when the run panics
 			}
+			defer next()
 			var answer string
 			var rerr error
 			switch t.Kind {

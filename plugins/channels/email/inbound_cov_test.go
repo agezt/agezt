@@ -294,12 +294,12 @@ func TestPollIMAPDialFailure(t *testing.T) {
 func TestDispatchInboundGuards(t *testing.T) {
 	c := New(Config{})
 	// Empty sender.
-	c.dispatchInbound(context.Background(), inboundMail{from: ""})
+	c.dispatchInbound(context.Background(), inboundMail{From: ""})
 	// Empty subject + body.
-	c.dispatchInbound(context.Background(), inboundMail{from: "a@b.com"})
+	c.dispatchInbound(context.Background(), inboundMail{From: "a@b.com"})
 	// Dedup on message-id.
 	c.seenBefore("mid:X")
-	c.dispatchInbound(context.Background(), inboundMail{from: "a@b.com", body: "hi", messageID: "X"})
+	c.dispatchInbound(context.Background(), inboundMail{From: "a@b.com", Body: "hi", MessageID: "X"})
 }
 
 func TestEmitOutboundNilBus(t *testing.T) {
@@ -339,7 +339,7 @@ func TestParseMailMultipartAndInvalid(t *testing.T) {
 	}
 	// Simple text message parses.
 	m, ok := parseMail([]byte(sampleMail))
-	if !ok || m.from != "alice@example.com" || m.subject != "Hello" || !strings.Contains(m.body, "body") {
+	if !ok || m.From != "alice@example.com" || m.Subject != "Hello" || !strings.Contains(m.Body, "body") {
 		t.Fatalf("parseMail = %+v ok=%v", m, ok)
 	}
 }

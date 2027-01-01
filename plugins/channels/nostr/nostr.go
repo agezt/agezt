@@ -103,7 +103,7 @@ func (c *Channel) Name() string { return "nostr" }
 // Start connects to each relay (one goroutine per relay, reconnecting with a gap)
 // and blocks until ctx is cancelled. With no relays it just blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if len(c.relays) == 0 {
 		<-ctx.Done()
 		return nil
@@ -222,7 +222,19 @@ func (c *Channel) handleFrame(ctx context.Context, data []byte) {
 	if !ev.verify() {
 		return // forged or corrupt — never trust the relay's word for it
 	}
-	c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "nostr", Key: ev.Pubkey, Known: c.allow.Allows(ev.Pubkey), Run: func(ctx context.Context) { c.dispatch(ctx, ev) }})
+	c.work.Wait(ctx, c.job(ev))
+}
+
+// job is the work on one message.
+func (c *Channel) job(ev nostrEvent) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "nostr",
+		Key:       ev.Pubkey,
+		Known:     c.allow.Allows(ev.Pubkey),
+		Message:   ev,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, ev) },
+	}
 }
 
 func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {

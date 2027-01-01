@@ -109,7 +109,7 @@ func (c *Channel) Name() string { return "wecom" }
 
 // Start serves the inbound callback when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -143,11 +143,11 @@ func (c *Channel) Handler() http.Handler {
 }
 
 type inbound struct {
-	sender    string // FromUserName, the allowlist key
-	text      string
-	id        string // MsgId for dedup
-	mediaID   string // MediaId of an inbound image/voice message
-	mediaType string // "image" | "audio"
+	Sender    string // FromUserName, the allowlist key
+	Text      string
+	ID        string // MsgId for dedup
+	MediaID   string // MediaId of an inbound image/voice message
+	MediaType string // "image" | "audio"
 }
 
 // Send delivers out.Text to a WeCom user (out.ChannelID) via the app message API.

@@ -217,12 +217,12 @@ func TestHandleInboundBadBody(t *testing.T) {
 func TestDispatchSkipsEmptyAndDuplicate(t *testing.T) {
 	c := New(Config{})
 	// Empty sender: no-op, no panic.
-	c.dispatch(context.Background(), inbound{sender: "", text: "hi"})
+	c.dispatch(context.Background(), inbound{Sender: "", Text: "hi"})
 	// Empty text and no fileKey: no-op.
-	c.dispatch(context.Background(), inbound{sender: "ou_1", text: "  "})
+	c.dispatch(context.Background(), inbound{Sender: "ou_1", Text: "  "})
 	// Seen-before dedup: mark id, then dispatch with same id should early-return.
 	c.seenBefore("dup1")
-	c.dispatch(context.Background(), inbound{sender: "ou_1", text: "hi", id: "dup1"})
+	c.dispatch(context.Background(), inbound{Sender: "ou_1", Text: "hi", ID: "dup1"})
 }
 
 func TestDispatchNotAllowedEmitsButNoReply(t *testing.T) {
@@ -234,7 +234,7 @@ func TestDispatchNotAllowedEmitsButNoReply(t *testing.T) {
 			return channel.Reply{Text: "x"}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "ou_1", chatID: "oc_1", text: "hi", id: "e1"})
+	c.dispatch(context.Background(), inbound{Sender: "ou_1", ChatID: "oc_1", Text: "hi", ID: "e1"})
 	if called {
 		t.Fatal("handler must not run for non-allowlisted sender")
 	}
@@ -265,7 +265,7 @@ func TestDispatchHandlerErrorProducesApology(t *testing.T) {
 			return channel.Reply{}, io.EOF
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "ou_1", chatID: "oc_1", text: "hi", id: "e2"})
+	c.dispatch(context.Background(), inbound{Sender: "ou_1", ChatID: "oc_1", Text: "hi", ID: "e2"})
 	if !strings.Contains(sentText, "sorry") {
 		t.Fatalf("expected apology sent, got %q", sentText)
 	}
@@ -279,7 +279,7 @@ func TestDispatchHandlerEmptyReplyNoSend(t *testing.T) {
 		},
 	})
 	// No API base needed since empty reply short-circuits before Send.
-	c.dispatch(context.Background(), inbound{sender: "ou_1", chatID: "oc_1", text: "hi", id: "e3"})
+	c.dispatch(context.Background(), inbound{Sender: "ou_1", ChatID: "oc_1", Text: "hi", ID: "e3"})
 }
 
 func TestDispatchFetchesImageResource(t *testing.T) {
@@ -309,8 +309,8 @@ func TestDispatchFetchesImageResource(t *testing.T) {
 		},
 	})
 	c.dispatch(context.Background(), inbound{
-		sender: "ou_1", chatID: "oc_1", id: "e4",
-		messageID: "m1", fileKey: "img_k", mediaType: "image",
+		Sender: "ou_1", ChatID: "oc_1", ID: "e4",
+		MessageID: "m1", FileKey: "img_k", MediaType: "image",
 	})
 	if !gotImage {
 		t.Fatal("image resource was not attached as data URL")
@@ -345,8 +345,8 @@ func TestDispatchFetchesAudioResource(t *testing.T) {
 		},
 	})
 	c.dispatch(context.Background(), inbound{
-		sender: "ou_1", chatID: "oc_1", id: "e5",
-		messageID: "m2", fileKey: "file_k", mediaType: "audio",
+		Sender: "ou_1", ChatID: "oc_1", ID: "e5",
+		MessageID: "m2", FileKey: "file_k", MediaType: "audio",
 	})
 	if !gotAudio {
 		t.Fatal("audio resource was not attached as data URL")

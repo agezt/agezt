@@ -637,6 +637,12 @@ or that a crash or a power cut interrupts, goes on when the daemon starts again.
 answer goes to the chat, the schedule or the standing order that asked for it.
 `AGEZT_RESUME=off` turns this off.
 
+Chat messages that wait behind such work are kept too, in `channels/waiting` below the
+AGEZT home, until their turn has come. After the start they are answered in order, once
+the interrupted work in the same chat has ended or asks for an approval. One that is
+more than a day old is not acted on any more; whoever wrote it is told so. A backup
+leaves these messages out, as it does unfinished work.
+
 ---
 
 ## 9. Live monitoring

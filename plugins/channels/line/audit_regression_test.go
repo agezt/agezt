@@ -108,7 +108,7 @@ func TestDispatch_SendsAllOfALongAnswer(t *testing.T) {
 		Handler: func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
 			return channel.Reply{Text: strings.Repeat("a", 26000)}, nil
 		}})
-	ch.dispatch(context.Background(), inbound{userID: "U1", group: "G1", replyToken: "rt", id: "m1", text: "hi"})
+	ch.dispatch(context.Background(), inbound{UserID: "U1", Group: "G1", ReplyToken: "rt", ID: "m1", Text: "hi"})
 	if delivered["/v2/bot/message/reply "] != 25000 || delivered["/v2/bot/message/push G1"] != 1000 {
 		t.Fatalf("delivered = %v", delivered)
 	}

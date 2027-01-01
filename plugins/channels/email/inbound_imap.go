@@ -85,7 +85,7 @@ func (c *Channel) pollIMAP(ctx context.Context) ([]inboundMail, error) {
 	for _, i := range tooBig {
 		done.AddNum(listed[i].UID)
 		if c.verify { // without its text it is refused, and the sender hears why
-			out = append(out, inboundMail{from: listed[i].Envelope.From[0].Addr(), subject: "(too big)"})
+			out = append(out, inboundMail{From: listed[i].Envelope.From[0].Addr(), Subject: "(too big)"})
 		}
 	}
 	if len(done) == 0 {

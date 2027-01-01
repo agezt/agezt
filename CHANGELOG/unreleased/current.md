@@ -4394,6 +4394,17 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Chat messages that wait are no longer lost at a restart.** Messages that came while the
+  agent was still busy with an earlier one in the same chat were gone when AGEZT stopped,
+  was updated or went down, although the service had been told that they had arrived. They
+  are now kept as files until their run starts, and are answered in order after the next
+  start, before anything new: on Telegram, and on all channels that queue (WhatsApp, Signal,
+  Matrix, e-mail, SMS, LINE and others). A message that was being prepared, such as a photo
+  that was being fetched, is kept as well. They wait for interrupted work in the same chat,
+  which they may be about. One that is more than a day old is not acted on; its writer is
+  told. `/stop` and answers to approvals from before the stop do nothing afterwards.
+- **A follow-up no longer looks like an old message to the agent.** If a message had waited
+  for an answer in the same chat, the agent saw that answer after it, as the last thing said.
 - **A tunnel shows its own address.** AGEZT took the first link that the tunnel program
   printed. For Cloudflare that is its terms of use, so the real address was never shown and
   the console refused it. If the console had no password, its token was put into that link.

@@ -103,7 +103,7 @@ func (c *Channel) Name() string { return "zalo" }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -137,9 +137,9 @@ func (c *Channel) Handler() http.Handler {
 }
 
 type inbound struct {
-	sender string // sender.id (user_id), the allowlist key + reply target
-	text   string
-	id     string // message msg_id for dedup
+	Sender string // sender.id (user_id), the allowlist key + reply target
+	Text   string
+	ID     string // message msg_id for dedup
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -182,24 +182,36 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	m, _, ok := parseEvent(wh)
 	taken := true
 	if ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || strings.TrimSpace(m.text) == "" {
+	if m.Sender == "" || strings.TrimSpace(m.Text) == "" {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "zalo",
-		ChannelID:    m.sender,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.Sender,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
@@ -217,7 +229,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.sender, Text: reply, Priority: channel.PriorityNotify})
+		return c.Send(ctx, channel.Outbound{ChannelID: m.Sender, Text: reply, Priority: channel.PriorityNotify})
 	})
 }
 
@@ -404,8 +416,8 @@ func parseEvent(e zaloWebhook) (inbound, string, bool) {
 		return inbound{}, e.Timestamp, false
 	}
 	return inbound{
-		sender: e.Sender.ID,
-		text:   strings.TrimSpace(e.Message.Text),
-		id:     e.Message.MsgID,
+		Sender: e.Sender.ID,
+		Text:   strings.TrimSpace(e.Message.Text),
+		ID:     e.Message.MsgID,
 	}, e.Timestamp, true
 }

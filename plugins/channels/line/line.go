@@ -99,7 +99,7 @@ func (c *Channel) Name() string { return "line" }
 // Start serves the inbound webhook when an Addr is set; otherwise blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -134,12 +134,12 @@ func (c *Channel) Handler() http.Handler {
 
 // inbound is one normalized inbound LINE message.
 type inbound struct {
-	userID     string
-	group      string // the group or room it was written in, "" for a private chat
-	replyToken string
-	text       string
-	id         string
-	mediaType  string // "image" | "audio" for media messages (id is the content id)
+	UserID     string
+	Group      string // the group or room it was written in, "" for a private chat
+	ReplyToken string
+	Text       string
+	ID         string
+	MediaType  string // "image" | "audio" for media messages (id is the content id)
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -170,33 +170,46 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	for _, m := range parseWebhook(wh) {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.userID, Known: c.cfg.Allowlist.Allows(m.userID), Text: m.text, Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
+		taken = c.work.Do(r.Context(), c.job(m)) && taken
 	}
 	channel.Acknowledge(w, taken)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.UserID,
+		Known:     c.cfg.Allowlist.Allows(m.UserID),
+		Text:      m.Text,
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.userID == "" || (strings.TrimSpace(m.text) == "" && m.mediaType == "") {
+	if m.UserID == "" || (strings.TrimSpace(m.Text) == "" && m.MediaType == "") {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.userID)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.UserID)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "line",
-		ChannelID:    m.userID,
-		ThreadID:     m.group, // private words are no context for a group
-		Sender:       m.userID,
-		Text:         m.text,
+		ChannelID:    m.UserID,
+		ThreadID:     m.Group, // private words are no context for a group
+		Sender:       m.UserID,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound media: fetch the message content (allowlisted senders only) so a
 	// voice clip is transcribed and an image reaches a vision model.
-	if allowed && m.mediaType != "" {
-		if du := c.fetchContent(ctx, m.id, m.mediaType); du != "" {
-			if m.mediaType == "audio" {
+	if allowed && m.MediaType != "" {
+		if du := c.fetchContent(ctx, m.ID, m.MediaType); du != "" {
+			if m.MediaType == "audio" {
 				msg.Audio = []string{du}
 			} else {
 				msg.Images = []string{du}
@@ -220,13 +233,13 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	// so a slow answer has to be pushed. It is good for one request of five parts
 	// too: what is left of a very long answer is pushed.
 	batches := textMessageBatches(reply)
-	target := cmp.Or(m.group, m.userID) // a group is a thread of the person who wrote in it
-	if m.replyToken != "" && len(batches) > 0 &&
-		c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": batches[0]}) == nil {
+	target := cmp.Or(m.Group, m.UserID) // a group is a thread of the person who wrote in it
+	if m.ReplyToken != "" && len(batches) > 0 &&
+		c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.ReplyToken, "messages": batches[0]}) == nil {
 		batches = batches[1:]
 	}
 	if len(batches) == 0 {
-		c.emitOutbound(ctx, m.userID, reply)
+		c.emitOutbound(ctx, m.UserID, reply)
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {

@@ -30,7 +30,7 @@ func decodeIMessage(t *testing.T, raw string) imessageWebhook {
 func TestParseWebhook(t *testing.T) {
 	w := decodeIMessage(t, `{"type":"new-message","data":{"guid":"M1","text":"hi there","isFromMe":false,"handle":{"address":"+15551234567"},"chats":[{"guid":"iMessage;-;+15551234567"}]}}`)
 	m, ok := parseWebhook(w)
-	if !ok || m.text != "hi there" || m.sender != "+15551234567" || m.chatGUID != "iMessage;-;+15551234567" || m.id != "M1" {
+	if !ok || m.Text != "hi there" || m.Sender != "+15551234567" || m.ChatGUID != "iMessage;-;+15551234567" || m.ID != "M1" {
 		t.Fatalf("parseWebhook = %+v ok=%v", m, ok)
 	}
 	// our own echoes (isFromMe) are ignored.
@@ -97,17 +97,17 @@ func TestInboundDispatchRepliesWhenAllowed(t *testing.T) {
 		},
 		HTTPClient: srv.Client(),
 	})
-	ch.dispatch(context.Background(), inbound{chatGUID: "iMessage;-;+15551234567", sender: "+15551234567", text: "ping", id: "X1"})
+	ch.dispatch(context.Background(), inbound{ChatGUID: "iMessage;-;+15551234567", Sender: "+15551234567", Text: "ping", ID: "X1"})
 	if sends != 1 {
 		t.Fatalf("expected 1 reply send, got %d", sends)
 	}
 	// dedup: same id does not re-dispatch.
-	ch.dispatch(context.Background(), inbound{chatGUID: "iMessage;-;+15551234567", sender: "+15551234567", text: "ping", id: "X1"})
+	ch.dispatch(context.Background(), inbound{ChatGUID: "iMessage;-;+15551234567", Sender: "+15551234567", Text: "ping", ID: "X1"})
 	if sends != 1 {
 		t.Fatalf("dedup failed, sends=%d", sends)
 	}
 	// non-allowlisted sender does not get a reply.
-	ch.dispatch(context.Background(), inbound{chatGUID: "iMessage;-;+19998887777", sender: "+19998887777", text: "ping", id: "X2"})
+	ch.dispatch(context.Background(), inbound{ChatGUID: "iMessage;-;+19998887777", Sender: "+19998887777", Text: "ping", ID: "X2"})
 	if sends != 1 {
 		t.Fatalf("non-allowlisted should not reply, sends=%d", sends)
 	}

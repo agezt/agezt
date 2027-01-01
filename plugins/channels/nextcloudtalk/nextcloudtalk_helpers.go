@@ -59,10 +59,10 @@ func parseActivity(a nextcloudtalkBody) (inbound, bool) {
 		text = content.Message
 	}
 	return inbound{
-		token:  a.Target.ID,
-		sender: a.Actor.ID,
-		text:   strings.TrimSpace(text),
-		id:     a.Object.ID,
+		Token:  a.Target.ID,
+		Sender: a.Actor.ID,
+		Text:   strings.TrimSpace(text),
+		ID:     a.Object.ID,
 	}, true
 }
 

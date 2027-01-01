@@ -33,6 +33,7 @@ type approvalRelay struct {
 	channels map[string]channel.ApprovalChannel
 	stderr   io.Writer
 	stop     func(runID string) bool
+	parked   func(runID string)                             // a run waits for a person; may be nil
 	files    func(name string, data []byte) (string, error) // keeps a file that a person sent
 
 	mu      sync.Mutex // channels already run while later ones are bound
@@ -324,6 +325,9 @@ func (r *approvalRelay) deliver(ctx context.Context, key string, ch channel.Appr
 	if ev.Kind != event.KindApprovalRequested {
 		ch.CloseApproval(ctx, p.ID, approvalOutcome(p.Decision, p.ResolvedBy))
 		return
+	}
+	if r.parked != nil {
+		r.parked(p.RunID)
 	}
 	// The approver must see what will run. A redactor can swallow more than the
 	// secret (a command appended to something key-shaped), so a request whose

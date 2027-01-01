@@ -30,30 +30,64 @@ func (c *Channel) dispatch(ctx context.Context, m *tgMessage) {
 		c.wg.Go(func() { channel.Guard(c.bus, "telegram", func() { c.stopChat(ctx, chatID, m) }) })
 		return
 	}
-	q := c.queues[chatID]
-	if q == nil {
-		q = make(chan *tgMessage, chatQueueLen)
-		c.queues[chatID] = q
-		c.wg.Go(func() { c.serveChat(ctx, q) })
-	}
+	kept := c.waiting.Keep(m)
 	select {
-	case q <- m:
+	case c.queue(ctx, chatID, 0) <- queued{m, kept}:
 	default:
+		kept.Drop()
 		c.wg.Go(func() {
 			_ = c.send(ctx, channel.Outbound{ChannelID: chatID, Text: "Too many messages are waiting; this one was not taken. Please send it again later."}, "")
 		})
 	}
 }
 
+// queued is a message that waits for its turn.
+type queued struct {
+	m    *tgMessage
+	kept *channel.Kept
+}
+
+// queue is where the worker of a chat takes its messages from. A new one has room for
+// extra messages more than usual.
+func (c *Channel) queue(ctx context.Context, chatID string, extra int) chan queued {
+	q := c.queues[chatID]
+	if q == nil {
+		q = make(chan queued, chatQueueLen+extra)
+		c.queues[chatID] = q
+		c.wg.Go(func() { c.serveChat(ctx, q) })
+	}
+	return q
+}
+
+// takeUp queues the messages that waited when AGEZT stopped. Telegram does not send them
+// again.
+func (c *Channel) takeUp(ctx context.Context) {
+	left := c.waiting.Left()
+	for _, k := range left {
+		m := &tgMessage{}
+		if err := json.Unmarshal(k.Message, m); err != nil {
+			k.SetAside(err)
+			continue
+		}
+		chatID := strconv.FormatInt(m.Chat.ID, 10)
+		if !c.allow.Allows(chatID) { // not any more
+			k.Drop()
+			continue
+		}
+		c.queue(ctx, chatID, len(left)) <- queued{m, k}
+	}
+}
+
 // serveChat answers one chat's messages in order. A message whose run stops to
 // wait for an approval no longer holds the next one back: it finishes, and
 // replies, on its own.
-func (c *Channel) serveChat(ctx context.Context, q <-chan *tgMessage) {
+func (c *Channel) serveChat(ctx context.Context, q <-chan queued) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case m := <-q:
+		case next := <-q:
+			m := next.m
 			corr := "chan-" + ulid.New()
 			parked := make(chan struct{})
 			c.mu.Lock()
@@ -67,7 +101,9 @@ func (c *Channel) serveChat(ctx context.Context, q <-chan *tgMessage) {
 					delete(c.running, corr)
 					c.mu.Unlock()
 				}()
-				channel.Guard(c.bus, "telegram", func() { c.handleInboundAs(ctx, m, corr) })
+				channel.Guard(c.bus, "telegram", func() {
+					next.kept.Work(ctx, func(ctx context.Context) { c.handleInboundAs(ctx, m, corr) })
+				})
 			})
 			select {
 			case <-done:

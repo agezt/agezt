@@ -159,7 +159,7 @@ func TestConversationHistory_SettlesMediaOnlyInbound(t *testing.T) {
 		mk(103, event.KindChannelInbound, "c-next", map[string]any{"channel_kind": "telegram", "channel_id": "42", "sender": "alice", "text": "Log that expense"}),
 	)
 	r := &auditCountingRanger{events: events}
-	out := ConversationHistory(r, "telegram", "42", "", "alice", 4)
+	out := ConversationHistory(r, "telegram", "42", "", "alice", "", 4)
 	if !strings.Contains(out, "assistant: Receipt total is $42.") {
 		t.Fatalf("missing reply to media-only inbound: %q", out)
 	}

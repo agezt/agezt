@@ -25,7 +25,7 @@ func TestParseMattermost(t *testing.T) {
 		"text":         {"agezt hello there"},
 	}
 	m, ok := parseMattermost([]byte(form.Encode()))
-	if !ok || m.sender != "alice" || m.target != "town-square" || m.text != "hello there" || m.id != "P1" {
+	if !ok || m.Sender != "alice" || m.Target != "town-square" || m.Text != "hello there" || m.ID != "P1" {
 		t.Fatalf("parseMattermost = %+v ok=%v", m, ok)
 	}
 }
@@ -37,7 +37,7 @@ func TestParseGoogleChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, ok := parseGoogleChat(e)
-	if !ok || m.sender != "a@b.com" || m.target != "spaces/A" || m.text != "hi" || m.id != "spaces/A/messages/B" {
+	if !ok || m.Sender != "a@b.com" || m.Target != "spaces/A" || m.Text != "hi" || m.ID != "spaces/A/messages/B" {
 		t.Fatalf("parseGoogleChat = %+v ok=%v", m, ok)
 	}
 	// non-MESSAGE events are dropped.
@@ -78,7 +78,7 @@ func TestMattermostReplyShape(t *testing.T) {
 		},
 		HTTPClient: srv.Client(),
 	})
-	c.dispatch(context.Background(), inbound{sender: "alice", target: "town-square", text: "ping", id: "P1"})
+	c.dispatch(context.Background(), inbound{Sender: "alice", Target: "town-square", Text: "ping", ID: "P1"})
 	if len(bodies) != 1 {
 		t.Fatalf("expected 1 reply, got %d", len(bodies))
 	}
@@ -88,8 +88,8 @@ func TestMattermostReplyShape(t *testing.T) {
 		t.Fatalf("reply body = %s", bodies[0])
 	}
 	// dedup + allowlist.
-	c.dispatch(context.Background(), inbound{sender: "alice", target: "town-square", text: "ping", id: "P1"})
-	c.dispatch(context.Background(), inbound{sender: "mallory", target: "town-square", text: "ping", id: "P2"})
+	c.dispatch(context.Background(), inbound{Sender: "alice", Target: "town-square", Text: "ping", ID: "P1"})
+	c.dispatch(context.Background(), inbound{Sender: "mallory", Target: "town-square", Text: "ping", ID: "P2"})
 	if len(bodies) != 1 {
 		t.Fatalf("dedup/allowlist failed, bodies=%d", len(bodies))
 	}

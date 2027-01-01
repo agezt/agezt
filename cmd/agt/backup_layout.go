@@ -55,6 +55,7 @@ var backupExcludes = map[string]string{
 	"plugins":          "installed executables; reinstall them",
 	"rest.token":       "secret; programs need the new one of the restored home",
 	"resume":           "in-flight runs; restoring them would run them twice",
+	"channels":         "messages that wait for their turn; restoring them would answer them twice",
 	"rollback":         "undo points for files on this machine",
 	"runtime":          "live daemon address and token",
 	"sandbox":          "code_exec projects; copy the directory yourself if you need it",

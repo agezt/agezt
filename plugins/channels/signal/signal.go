@@ -111,7 +111,7 @@ type envelope struct {
 // ends the loop cleanly. signal-cli-rest-api drains the queue on each receive, so
 // no cursor is needed — every message is returned exactly once.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -134,7 +134,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			if !c.dispatchable(ev) {
 				continue
 			}
-			c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "signal", Key: ev.Envelope.Source, Known: c.allow.Allows(ev.Envelope.Source), Text: ev.Envelope.DataMessage.Message, Run: func(ctx context.Context) { c.handleInbound(ctx, ev) }})
+			c.work.Wait(ctx, c.job(ev))
 		}
 		// If the server returned an empty batch faster than the floor (i.e. it
 		// did not honour ?timeout), pace the next poll so we never busy-spin.
@@ -170,6 +170,19 @@ func (c *Channel) receive(ctx context.Context) ([]envelope, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// job is the work on one message.
+func (c *Channel) job(ev envelope) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "signal",
+		Key:       ev.Envelope.Source,
+		Known:     c.allow.Allows(ev.Envelope.Source),
+		Text:      ev.Envelope.DataMessage.Message,
+		Message:   ev,
+		Run:       func(ctx context.Context) { c.handleInbound(ctx, ev) },
+	}
 }
 
 // handleInbound normalizes one message, enforces the allowlist, runs the

@@ -111,18 +111,18 @@ func parseEvent(e feishuWebhook) (inbound, string, bool) {
 		id = e.Header.EventID
 	}
 	in := inbound{
-		sender:    e.Event.Sender.SenderID.OpenID,
-		chatID:    e.Event.Message.ChatID,
-		text:      strings.TrimSpace(content.Text),
-		id:        id,
-		messageID: e.Event.Message.MessageID,
+		Sender:    e.Event.Sender.SenderID.OpenID,
+		ChatID:    e.Event.Message.ChatID,
+		Text:      strings.TrimSpace(content.Text),
+		ID:        id,
+		MessageID: e.Event.Message.MessageID,
 	}
 	switch e.Event.Message.MessageType {
 	case "text":
 	case "image":
-		in.fileKey, in.mediaType = content.ImageKey, "image"
+		in.FileKey, in.MediaType = content.ImageKey, "image"
 	case "audio":
-		in.fileKey, in.mediaType = content.FileKey, "audio"
+		in.FileKey, in.MediaType = content.FileKey, "audio"
 	default:
 		return inbound{}, e.Header.Token, false
 	}

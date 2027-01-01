@@ -50,10 +50,10 @@ func parseMattermost(body []byte) (inbound, bool) {
 		text = strings.TrimSpace(strings.TrimPrefix(text, tw))
 	}
 	return inbound{
-		sender: vals.Get("user_name"),
-		target: vals.Get("channel_name"),
-		text:   text,
-		id:     vals.Get("post_id"),
+		Sender: vals.Get("user_name"),
+		Target: vals.Get("channel_name"),
+		Text:   text,
+		ID:     vals.Get("post_id"),
 	}, true
 }
 
@@ -74,9 +74,9 @@ func parseGoogleChat(e chatwebhookBody) (inbound, bool) {
 		sender = e.Message.Sender.Name
 	}
 	return inbound{
-		sender: sender,
-		target: e.Space.Name,
-		text:   e.Message.Text,
-		id:     e.Message.Name,
+		Sender: sender,
+		Target: e.Space.Name,
+		Text:   e.Message.Text,
+		ID:     e.Message.Name,
 	}, true
 }

@@ -42,7 +42,7 @@ func TestConversationHistory_BuildsTranscript(t *testing.T) {
 		ev(event.KindChannelOutbound, "telegram", "42", "Hello! How can I help?"),
 		ev(event.KindChannelInbound, "telegram", "42", "what's the capital of France?"),
 	}}
-	got := ConversationHistory(r, "telegram", "42", "", "", 10)
+	got := ConversationHistory(r, "telegram", "42", "", "", "", 10)
 	if got == "" {
 		t.Fatal("expected a transcript, got empty")
 	}
@@ -64,7 +64,7 @@ func TestConversationHistory_LeavesOutApprovalAnswers(t *testing.T) {
 		evFull(event.KindChannelOutbound, "slack", "D9", "", "Approved.", "c2"),
 		evFull(event.KindChannelOutbound, "slack", "D9", "", "all clean", "c1"),
 	}}
-	got := ConversationHistory(r, "slack", "D9", "", "U1", 10)
+	got := ConversationHistory(r, "slack", "D9", "", "U1", "", 10)
 	if strings.Contains(got, "1234") || strings.Contains(got, "Approved") || !strings.Contains(got, "all clean") {
 		t.Error(got)
 	}
@@ -80,7 +80,7 @@ func TestConversationHistory_StartsAtNew(t *testing.T) {
 		evFull(in, "telegram", "42", "ana", "/help", "4"), evFull(out, "telegram", "42", "", "some help", "4"),
 		evFull(in, "telegram", "42", "ana", "who am I?", "5"),
 	}}
-	got := ConversationHistory(r, "telegram", "42", "", "ana", 10)
+	got := ConversationHistory(r, "telegram", "42", "", "ana", "", 10)
 	for _, want := range []string{"my name is Ana", "hello Ana", "who am I?"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing in:\n%s", want, got)
@@ -98,7 +98,7 @@ func TestConversationHistory_NoPriorContextIsEmpty(t *testing.T) {
 	r := &fakeRanger{events: []*event.Event{
 		ev(event.KindChannelInbound, "slack", "C1", "first message"),
 	}}
-	if got := ConversationHistory(r, "slack", "C1", "", "", 10); got != "" {
+	if got := ConversationHistory(r, "slack", "C1", "", "", "", 10); got != "" {
 		t.Errorf("single message should yield no transcript, got %q", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestConversationHistory_IsolatesConversation(t *testing.T) {
 		ev(event.KindChannelInbound, "slack", "D9", "wrong kind, same id"),
 		ev(event.KindChannelOutbound, "discord", "D9", "mine 2"),
 	}}
-	got := ConversationHistory(r, "discord", "D9", "", "", 10)
+	got := ConversationHistory(r, "discord", "D9", "", "", "", 10)
 	if strings.Contains(got, "not mine") || strings.Contains(got, "wrong kind") {
 		t.Errorf("transcript leaked another conversation:\n%s", got)
 	}
@@ -130,7 +130,7 @@ func TestConversationHistory_IsolatesBySender(t *testing.T) {
 		evFull(event.KindChannelOutbound, "discord", "D9", "", "reply to bob", "corr-b1"),
 		evFull(event.KindChannelInbound, "discord", "D9", "alice", "alice follow-up", "corr-a2"),
 	}}
-	got := ConversationHistory(r, "discord", "D9", "", "alice", 10)
+	got := ConversationHistory(r, "discord", "D9", "", "alice", "", 10)
 	if strings.Contains(got, "bob secret question") || strings.Contains(got, "reply to bob") {
 		t.Errorf("Alice's transcript leaked Bob's conversation:\n%s", got)
 	}
@@ -145,7 +145,7 @@ func TestConversationHistory_RespectsLimit(t *testing.T) {
 		evs = append(evs, ev(event.KindChannelInbound, "telegram", "1", s))
 	}
 	r := &fakeRanger{events: evs}
-	got := ConversationHistory(r, "telegram", "1", "", "", 2)
+	got := ConversationHistory(r, "telegram", "1", "", "", "", 2)
 	// Only the last two ("d","e") survive.
 	if strings.Contains(got, "user: a") || strings.Contains(got, "user: c") {
 		t.Errorf("limit not applied (should keep only last 2):\n%s", got)
@@ -160,10 +160,10 @@ func TestConversationHistory_Disabled(t *testing.T) {
 		ev(event.KindChannelInbound, "telegram", "1", "a"),
 		ev(event.KindChannelInbound, "telegram", "1", "b"),
 	}}
-	if got := ConversationHistory(r, "telegram", "1", "", "", 0); got != "" {
+	if got := ConversationHistory(r, "telegram", "1", "", "", "", 0); got != "" {
 		t.Errorf("limit 0 should disable history, got %q", got)
 	}
-	if got := ConversationHistory(nil, "telegram", "1", "", "", 10); got != "" {
+	if got := ConversationHistory(nil, "telegram", "1", "", "", "", 10); got != "" {
 		t.Errorf("nil ranger should yield empty, got %q", got)
 	}
 }
@@ -187,7 +187,7 @@ func TestConversationHistory_ThreadIsolation(t *testing.T) {
 		evThread(event.KindChannelInbound, "slack", "C1", "111.222", "thread A turn 2"),
 	}}
 
-	got := ConversationHistory(r, "slack", "C1", "111.222", "", 10)
+	got := ConversationHistory(r, "slack", "C1", "111.222", "", "", 10)
 	if got == "" {
 		t.Fatal("expected a transcript for thread A, got empty")
 	}
@@ -204,7 +204,7 @@ func TestConversationHistory_ThreadIsolation(t *testing.T) {
 
 	// The main stream (empty threadID) must not see any thread's turns. A
 	// single main-stream message means no PRIOR context → "".
-	if got := ConversationHistory(r, "slack", "C1", "", "", 10); got != "" {
+	if got := ConversationHistory(r, "slack", "C1", "", "", "", 10); got != "" {
 		t.Errorf("main stream folded thread turns in: %q", got)
 	}
 }
@@ -299,7 +299,7 @@ func TestConversationHistory_SameAsAForwardRead(t *testing.T) {
 		}
 		for _, sender := range []string{"ann", "bob", "zed", ""} {
 			for _, limit := range []int{1, 3, 10, 100} {
-				got := ConversationHistory(ranger, "slack", "C1", "", sender, limit)
+				got := ConversationHistory(ranger, "slack", "C1", "", sender, "", limit)
 				want := forwardHistory(evs, "slack", "C1", "", sender, limit)
 				if got != want {
 					t.Fatalf("seed %d sender %q limit %d:\n%s\nwant\n%s", seed, sender, limit, got, want)
@@ -320,10 +320,10 @@ func TestConversationHistory_KnowsWhatWasSentLater(t *testing.T) {
 		evFull(event.KindChannelInbound, "slack", "C1", "bob", "hello", "c3"),
 		evFull(event.KindChannelInbound, "slack", "C1", "bob", "anyone?", "c4"),
 	}}
-	if got := ConversationHistory(r, "slack", "C1", "", "ann", 10); strings.Count(got, "assistant: 1. rent 2. power\nuser: pay the second one") != 1 || strings.Count(got, "rent") != 1 {
+	if got := ConversationHistory(r, "slack", "C1", "", "ann", "", 10); strings.Count(got, "assistant: 1. rent 2. power\nuser: pay the second one") != 1 || strings.Count(got, "rent") != 1 {
 		t.Errorf("history does not lead up to the reply:\n%s", got)
 	}
-	if got := ConversationHistory(r, "slack", "C1", "", "bob", 10); strings.Contains(got, "rent") {
+	if got := ConversationHistory(r, "slack", "C1", "", "bob", "", 10); strings.Contains(got, "rent") {
 		t.Errorf("bob was shown an answer for ann:\n%s", got)
 	}
 }

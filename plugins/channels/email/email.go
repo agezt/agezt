@@ -172,7 +172,7 @@ func (c *Channel) Name() string { return "email" }
 // mail (two-way); otherwise it blocks until ctx is cancelled (outbound-only),
 // keeping the daemon's per-channel lifecycle uniform.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.startInbound(ctx) {
 		return nil
 	}

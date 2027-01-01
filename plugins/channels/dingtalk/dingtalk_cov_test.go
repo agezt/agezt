@@ -172,10 +172,10 @@ func TestHandleInboundDispatchesAndRepliesViaSessionWebhook(t *testing.T) {
 
 func TestDispatchGuards(t *testing.T) {
 	c := New(Config{})
-	c.dispatch(context.Background(), inbound{sender: ""})
-	c.dispatch(context.Background(), inbound{sender: "S1", text: "  "})
+	c.dispatch(context.Background(), inbound{Sender: ""})
+	c.dispatch(context.Background(), inbound{Sender: "S1", Text: "  "})
 	c.seenBefore("dup")
-	c.dispatch(context.Background(), inbound{sender: "S1", text: "hi", id: "dup"})
+	c.dispatch(context.Background(), inbound{Sender: "S1", Text: "hi", ID: "dup"})
 }
 
 func TestDispatchNotAllowed(t *testing.T) {
@@ -188,7 +188,7 @@ func TestDispatchNotAllowed(t *testing.T) {
 			return channel.Reply{Text: "x"}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "S1", text: "hi", id: "e1"})
+	c.dispatch(context.Background(), inbound{Sender: "S1", Text: "hi", ID: "e1"})
 	if called {
 		t.Fatal("handler must not run for non-allowlisted sender")
 	}
@@ -210,7 +210,7 @@ func TestDispatchHandlerErrorSendsApology(t *testing.T) {
 			return channel.Reply{}, io.EOF
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "S1", text: "hi", id: "e2"})
+	c.dispatch(context.Background(), inbound{Sender: "S1", Text: "hi", ID: "e2"})
 	time.Sleep(100 * time.Millisecond)
 	if !strings.Contains(sent, "sorry") {
 		t.Fatalf("expected apology, got %q", sent)
@@ -224,7 +224,7 @@ func TestDispatchEmptyReplyNoSend(t *testing.T) {
 			return channel.Reply{Text: ""}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "S1", text: "hi", id: "e3"})
+	c.dispatch(context.Background(), inbound{Sender: "S1", Text: "hi", ID: "e3"})
 }
 
 func TestSendEmptyTextNoop(t *testing.T) {
@@ -332,7 +332,7 @@ func TestParseInboundDrops(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, ok := parseInbound(nick)
-	if !ok || m.sender != "Bob" {
+	if !ok || m.Sender != "Bob" {
 		t.Fatalf("nick fallback = %+v ok=%v", m, ok)
 	}
 }

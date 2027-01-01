@@ -143,9 +143,9 @@ func TestHandleInboundDispatchesAndReplies(t *testing.T) {
 func TestDispatchGuards(t *testing.T) {
 	c := New(Config{})
 	c.dispatch(context.Background(), inbound{}) // no target
-	c.dispatch(context.Background(), inbound{sender: "s", text: "  "})
+	c.dispatch(context.Background(), inbound{Sender: "s", Text: "  "})
 	c.seenBefore("dup")
-	c.dispatch(context.Background(), inbound{sender: "s", text: "hi", id: "dup"})
+	c.dispatch(context.Background(), inbound{Sender: "s", Text: "hi", ID: "dup"})
 }
 
 func TestDispatchNotAllowed(t *testing.T) {
@@ -158,7 +158,7 @@ func TestDispatchNotAllowed(t *testing.T) {
 			return channel.Reply{Text: "x"}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "s", chatGUID: "g", text: "hi", id: "e1"})
+	c.dispatch(context.Background(), inbound{Sender: "s", ChatGUID: "g", Text: "hi", ID: "e1"})
 	if called {
 		t.Fatal("handler must not run for non-allowlisted sender")
 	}
@@ -180,7 +180,7 @@ func TestDispatchHandlerErrorSendsApology(t *testing.T) {
 			return channel.Reply{}, io.EOF
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "s", chatGUID: "iMessage;-;s", text: "hi", id: "e2"})
+	c.dispatch(context.Background(), inbound{Sender: "s", ChatGUID: "iMessage;-;s", Text: "hi", ID: "e2"})
 	time.Sleep(100 * time.Millisecond)
 	if !strings.Contains(sent, "sorry") {
 		t.Fatalf("expected apology, got %q", sent)
@@ -194,7 +194,7 @@ func TestDispatchEmptyReplyNoSend(t *testing.T) {
 			return channel.Reply{Text: ""}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "s", chatGUID: "g", text: "hi", id: "e3"})
+	c.dispatch(context.Background(), inbound{Sender: "s", ChatGUID: "g", Text: "hi", ID: "e3"})
 }
 
 func TestDispatchFetchesImageAttachment(t *testing.T) {
@@ -219,8 +219,8 @@ func TestDispatchFetchesImageAttachment(t *testing.T) {
 		},
 	})
 	c.dispatch(context.Background(), inbound{
-		sender: "s", chatGUID: "g", id: "e4",
-		attachments: []imAttachment{{guid: "A1", mime: "image/png", name: "p.png"}},
+		Sender: "s", ChatGUID: "g", ID: "e4",
+		Attachments: []imAttachment{{GUID: "A1", Mime: "image/png", Name: "p.png"}},
 	})
 	if !gotImage {
 		t.Fatal("image attachment not attached")
@@ -249,8 +249,8 @@ func TestDispatchFetchesAudioAttachment(t *testing.T) {
 		},
 	})
 	c.dispatch(context.Background(), inbound{
-		sender: "s", chatGUID: "g", id: "e5",
-		attachments: []imAttachment{{guid: "A2", mime: "audio/mp4", name: "a.m4a"}},
+		Sender: "s", ChatGUID: "g", ID: "e5",
+		Attachments: []imAttachment{{GUID: "A2", Mime: "audio/mp4", Name: "a.m4a"}},
 	})
 	if !gotAudio {
 		t.Fatal("audio attachment not attached")
@@ -263,7 +263,7 @@ func TestFetchAttachmentDataNon2xx(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(Config{BaseURL: srv.URL, HTTPClient: srv.Client()})
-	if got := c.fetchAttachmentData(context.Background(), imAttachment{guid: "A1", mime: "image/png"}); got != "" {
+	if got := c.fetchAttachmentData(context.Background(), imAttachment{GUID: "A1", Mime: "image/png"}); got != "" {
 		t.Fatalf("non-2xx => %q", got)
 	}
 }
@@ -274,7 +274,7 @@ func TestFetchAttachmentDataEmptyBody(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(Config{BaseURL: srv.URL, HTTPClient: srv.Client()})
-	if got := c.fetchAttachmentData(context.Background(), imAttachment{guid: "A1", mime: "image/png"}); got != "" {
+	if got := c.fetchAttachmentData(context.Background(), imAttachment{GUID: "A1", Mime: "image/png"}); got != "" {
 		t.Fatalf("empty body => %q", got)
 	}
 }
@@ -286,7 +286,7 @@ func TestFetchAttachmentDataDefaultMime(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := New(Config{BaseURL: srv.URL, Password: "pw", HTTPClient: srv.Client()})
-	got := c.fetchAttachmentData(context.Background(), imAttachment{guid: "A1"})
+	got := c.fetchAttachmentData(context.Background(), imAttachment{GUID: "A1"})
 	if !strings.HasPrefix(got, "data:") {
 		t.Fatalf("default-mime data URL not produced: %q", got)
 	}
@@ -391,7 +391,7 @@ func TestParseWebhookDrops(t *testing.T) {
 	}
 	// attachments with empty guids are skipped.
 	m, ok := parseWebhook(decodeIMessage(t, `{"type":"new-message","data":{"text":"hi","handle":{"address":"s"},"attachments":[{"guid":""},{"guid":"A","mimeType":"image/png"}]}}`))
-	if !ok || len(m.attachments) != 1 || m.attachments[0].guid != "A" {
+	if !ok || len(m.Attachments) != 1 || m.Attachments[0].GUID != "A" {
 		t.Fatalf("attachment filtering = %+v ok=%v", m, ok)
 	}
 }

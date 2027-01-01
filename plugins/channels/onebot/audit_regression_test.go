@@ -33,12 +33,12 @@ func TestOneBot_RejectsFailedRetCodeAndProtectsDedup(t *testing.T) {
 		t.Fatal("Send must fail on status=failed/retcode=100 on HTTP 200")
 	}
 	ctx := context.Background()
-	ch.dispatch(ctx, inbound{sender: "u1", target: "private:u1", id: "M1", text: "hi"})
-	ch.dispatch(ctx, inbound{sender: "u1", target: "private:u1", id: "M1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "u1", Target: "private:u1", ID: "M1", Text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "u1", Target: "private:u1", ID: "M1", Text: "hi"})
 	for i := 0; i < dedupCapacity+16; i++ {
-		ch.dispatch(ctx, inbound{sender: "u2", target: "private:u2", id: fmt.Sprintf("S-%d", i), text: "x"})
+		ch.dispatch(ctx, inbound{Sender: "u2", Target: "private:u2", ID: fmt.Sprintf("S-%d", i), Text: "x"})
 	}
-	ch.dispatch(ctx, inbound{sender: "u1", target: "private:u1", id: "M1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "u1", Target: "private:u1", ID: "M1", Text: "hi"})
 	if ran.Load() != 1 {
 		t.Fatalf("ran = %d, want 1", ran.Load())
 	}

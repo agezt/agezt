@@ -73,13 +73,13 @@ func refuse(format string, args ...any) *refusal {
 // about, when, and that it was written to this mailbox, so that a message to
 // somebody else cannot be sent on to the agent.
 func (c *Channel) checkSender(ctx context.Context, m inboundMail) *refusal {
-	if len(m.raw) == 0 {
+	if len(m.Raw) == 0 {
 		return refuse("it is too big")
 	}
-	if r := oneReading(m.raw); r != nil {
+	if r := oneReading(m.Raw); r != nil {
 		return r
 	}
-	msg, err := mail.ReadMessage(bytes.NewReader(m.raw))
+	msg, err := mail.ReadMessage(bytes.NewReader(m.Raw))
 	if err != nil {
 		return refuse("it could not be read")
 	}
@@ -96,7 +96,7 @@ func (c *Channel) checkSender(ctx context.Context, m inboundMail) *refusal {
 		return refuse("it was not written to %s", strings.Join(c.ownAddresses(), " or "))
 	}
 	written, err := msg.Header.Date()
-	if age := c.now().Sub(written); err != nil || m.messageID == "" || age > maxMailAge || age < -clockSkew {
+	if age := c.now().Sub(written); err != nil || m.MessageID == "" || age > maxMailAge || age < -clockSkew {
 		return refuse("it is older than a week, or does not say when it was written")
 	}
 	body, _ := io.ReadAll(msg.Body)
@@ -208,8 +208,8 @@ func holds(keys []string, field string) bool {
 func (c *Channel) checkSignature(ctx context.Context, m inboundMail, signed []string, shapeOK func(keys []string) bool) *refusal {
 	ctx, cancel := context.WithTimeout(ctx, keyLookupTime)
 	defer cancel()
-	domain := strings.ToLower(m.from[strings.LastIndex(m.from, "@")+1:])
-	checks, err := dkim.VerifyWithOptions(bytes.NewReader(m.raw), &dkim.VerifyOptions{
+	domain := strings.ToLower(m.From[strings.LastIndex(m.From, "@")+1:])
+	checks, err := dkim.VerifyWithOptions(bytes.NewReader(m.Raw), &dkim.VerifyOptions{
 		LookupTXT: func(name string) ([]string, error) {
 			// Only the sender's own domain is asked; another one's name server
 			// could keep us waiting.
@@ -321,10 +321,10 @@ func systemLookupTXT(ctx context.Context, name string) ([]string, error) {
 // mailRef names a mail in the journal by who wrote it and its Message-Id, without
 // repeating either: a redactor may take a long id for a secret.
 func mailRef(m inboundMail) string {
-	if m.messageID == "" {
+	if m.MessageID == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(strings.ToLower(m.from) + "\n" + m.messageID))
+	sum := sha256.Sum256([]byte(strings.ToLower(m.From) + "\n" + m.MessageID))
 	return "mail-" + base32.HexEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:16])
 }
 

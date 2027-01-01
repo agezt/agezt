@@ -83,32 +83,45 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	if m, ok := parseMessage(plain); ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Text: m.text, Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Text:      m.Text,
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || (strings.TrimSpace(m.text) == "" && m.mediaID == "") {
+	if m.Sender == "" || (strings.TrimSpace(m.Text) == "" && m.MediaID == "") {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "wecom",
-		ChannelID:    m.sender,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.Sender,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound media: fetch by media id (allowlisted senders only) so an image
 	// reaches a vision model and a voice clip is transcribed.
-	if allowed && m.mediaID != "" {
-		if du := c.fetchMedia(ctx, m.mediaID, m.mediaType); du != "" {
-			if m.mediaType == "audio" {
+	if allowed && m.MediaID != "" {
+		if du := c.fetchMedia(ctx, m.MediaID, m.MediaType); du != "" {
+			if m.MediaType == "audio" {
 				msg.Audio = []string{du}
 			} else {
 				msg.Images = []string{du}
@@ -129,6 +142,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.sender, Text: reply, Priority: channel.PriorityNotify})
+		return c.Send(ctx, channel.Outbound{ChannelID: m.Sender, Text: reply, Priority: channel.PriorityNotify})
 	})
 }
