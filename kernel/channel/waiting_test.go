@@ -183,7 +183,7 @@ func TestWaiting_ADamagedFileIsSetAside(t *testing.T) {
 			t.Fatal(err)
 		}
 		good := `{"at":"` + at.Format(time.RFC3339Nano) + `","message":{"Who":"ann","Text":"fine"}}`
-		for name, text := range map[string]string{"1.json": "{", "2.json": "{}", "3.json": `{"message":7}`, "3a.json": `{"done":true}`, "4.json": good, "5.tmp": "x"} {
+		for name, text := range map[string]string{"1.json": "{", "2.json": "{}", "3.json": `{"message":7}`, "3a.json": good, "3a.json.done": "", "4.json": good, "5.tmp": "x"} {
 			if err := os.WriteFile(filepath.Join(room, name), []byte(text), 0o600); err != nil {
 				t.Fatal(err)
 			}

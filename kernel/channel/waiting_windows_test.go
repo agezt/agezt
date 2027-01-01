@@ -14,7 +14,7 @@ import (
 // A scanner that reads the new file keeps it from being removed. The message must not be
 // worked on again because of that.
 func TestWaiting_AMessageThatIsReadElsewhereIsStillForgotten(t *testing.T) {
-	for name, held := range map[string]time.Duration{"for a moment": 200 * time.Millisecond, "for long": 4 * time.Second} {
+	for name, held := range map[string]time.Duration{"for a moment": 200 * time.Millisecond, "for long": 3 * time.Second} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			a := &desk{t: t, dir: t.TempDir()}

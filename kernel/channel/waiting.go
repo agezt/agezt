@@ -78,9 +78,12 @@ type keptFile struct {
 	At      time.Time       `json:"at"`
 	Tries   int             `json:"tries,omitempty"`
 	Begun   bool            `json:"begun,omitempty"`
-	Done    bool            `json:"done,omitempty"` // it could not be removed
-	Message json.RawMessage `json:"message,omitempty"`
+	Message json.RawMessage `json:"message"`
 }
+
+// doneMark ends the name of an empty file beside a message that is done, but that somebody
+// else had open when it was to be removed.
+const doneMark = ".done"
 
 var keptSeq atomic.Uint32
 
@@ -131,14 +134,16 @@ func (w *Waiting) Left() []*Kept {
 			continue
 		}
 		k := &Kept{path: filepath.Join(w.dir, e.Name()), left: true, of: w}
+		if _, err := os.Stat(k.path + doneMark); err == nil {
+			if os.Remove(k.path) == nil {
+				_ = os.Remove(k.path + doneMark)
+			}
+			continue
+		}
 		var f keptFile
 		raw, err := atomicfile.ReadFile(k.path)
 		if err == nil {
 			err = json.Unmarshal(raw, &f)
-		}
-		if err == nil && f.Done {
-			_ = os.Remove(k.path)
-			continue
 		}
 		if err == nil && len(f.Message) == 0 {
 			err = fmt.Errorf("there is no message in it")
@@ -171,7 +176,7 @@ func (k *Kept) Drop() {
 		return
 	}
 	err := atomicfile.Remove(k.path)
-	if err != nil && !os.IsNotExist(err) && os.WriteFile(k.path, []byte(`{"done":true}`), 0o600) != nil {
+	if err != nil && !os.IsNotExist(err) && atomicfile.WriteFile(k.path+doneMark, nil, 0o600) != nil {
 		tellOf(k.of.account)("a message that is done would be worked on again after a restart, because "+k.path+" cannot be removed: "+plainReason(err), "")
 	}
 }
