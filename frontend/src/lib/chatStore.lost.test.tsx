@@ -97,7 +97,7 @@ it("stops the work when AGEZT is back, if Stop was pressed while it was away", a
   });
   await waitFor(() => expect(journal).toHaveBeenCalled(), { timeout: 4000 });
   fireEvent.click(screen.getByText("stop"));
-  await waitFor(() => expect(screen.getByTestId("last").textContent).toMatch(/stopped. AGEZT is told as soon as it is back/));
+  await waitFor(() => expect(screen.getByTestId("last").textContent).toMatch(/Stopped. AGEZT is told as soon as it is back/));
   expect(screen.getByTestId("state").textContent).toBe("idle 1");
   expect(cancel).not.toHaveBeenCalled();
   journal.mockResolvedValue({ events: [{ seq: 1, kind: "task.received" }] });

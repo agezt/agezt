@@ -176,7 +176,7 @@ const stopped = (t: ChatTurn): ChatTurn => ({
   ...t,
   away: undefined,
   status: "error",
-  error: t.away ? "stopped. AGEZT is told as soon as it is back; keep this page open until then" : "stopped",
+  error: t.away ? "Stopped. AGEZT is told as soon as it is back; keep this page open until then" : "stopped",
 });
 
 const ChatCtx = createContext<ChatEngine | null>(null);

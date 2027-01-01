@@ -775,37 +775,37 @@ export default function App() {
       className="view-enter min-h-0 flex-1"
     >
       <PageGuard>
-      <Suspense
-        fallback={
-          <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
-        }
-      >
-        {incidentId ? (
-          <IncidentPage incidentId={incidentId} onNavigate={setActive} />
-        ) : agentSlug ? (
-          <AgentPage slug={agentSlug} onNavigate={setActive} />
-        ) : talkView ? (
-          talkView
-        ) : observeView ? (
-          observeView
-        ) : runView ? (
-          runView
-        ) : automateView ? (
-          automateView
-        ) : governView ? (
-          governView
-        ) : fleetView ? (
-          fleetView
-        ) : connectView ? (
-          connectView
-        ) : adminView ? (
-          adminView
-        ) : knowledgeView ? (
-          knowledgeView
-        ) : (
-          <div className="p-4 text-sm text-ink-muted">No surface is wired for “{active}”.</div>
-        )}
-      </Suspense>
+        <Suspense
+          fallback={
+            <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
+          }
+        >
+          {incidentId ? (
+            <IncidentPage incidentId={incidentId} onNavigate={setActive} />
+          ) : agentSlug ? (
+            <AgentPage slug={agentSlug} onNavigate={setActive} />
+          ) : talkView ? (
+            talkView
+          ) : observeView ? (
+            observeView
+          ) : runView ? (
+            runView
+          ) : automateView ? (
+            automateView
+          ) : governView ? (
+            governView
+          ) : fleetView ? (
+            fleetView
+          ) : connectView ? (
+            connectView
+          ) : adminView ? (
+            adminView
+          ) : knowledgeView ? (
+            knowledgeView
+          ) : (
+            <div className="p-4 text-sm text-ink-muted">No surface is wired for “{active}”.</div>
+          )}
+        </Suspense>
       </PageGuard>
     </div>
   );
