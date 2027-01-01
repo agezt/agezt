@@ -224,10 +224,15 @@ export function withActiveSummary(store: Store, summary: HistorySummary | undefi
 // withActiveMessages returns a new store with the active conversation's messages
 // replaced (and its title/updatedAt refreshed). Pure — safe for React state.
 export function withActiveMessages(store: Store, messages: Msg[], now: number): Store {
+  return withMessagesOf(store, store.activeId, messages, now);
+}
+
+/** withMessagesOf does the same for any conversation: a run writes into the one it began in. */
+export function withMessagesOf(store: Store, id: string, messages: Msg[], now: number): Store {
   return {
     ...store,
     conversations: store.conversations.map((c) =>
-      c.id === store.activeId
+      c.id === id
         ? { ...c, messages, title: c.title === "New chat" ? deriveTitle(messages) : c.title, updatedAt: now }
         : c,
     ),

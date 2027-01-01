@@ -32,13 +32,20 @@ import (
 var _ api.LifecycleService = (*Manager)(nil)
 
 type Manager struct {
-	reg  *registry.Registry
-	host Host
+	reg    *registry.Registry
+	host   Host
+	forget func(corr string)
 }
 
 // New constructs the Manager over a registry and its host.
 func New(reg *registry.Registry, host Host) *Manager {
 	return &Manager{reg: reg, host: host}
+}
+
+// OnCancel sets what is told of a run that somebody cancels, before it is cancelled.
+func (m *Manager) OnCancel(forget func(corr string)) *Manager {
+	m.forget = forget
+	return m
 }
 
 // IsHalted reports whether Run will refuse to start.
@@ -151,6 +158,9 @@ func (m *Manager) CancelRun(corr string) bool {
 	m.reg.Unlock()
 	if !ok {
 		return false
+	}
+	if m.forget != nil {
+		m.forget(corr)
 	}
 	cancel()
 	return true

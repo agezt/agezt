@@ -128,6 +128,18 @@ func (s *Service) Finalize(corr string, runErr error) {
 	}
 }
 
+// Forget drops a run's ticket because somebody cancelled the run. A cancel during a
+// shutdown would otherwise look like the shutdown itself, and the run that was stopped
+// would start again with the next start.
+func (s *Service) Forget(corr string) {
+	if s == nil || s.store == nil {
+		return
+	}
+	if err := s.store.Delete(corr); err != nil {
+		s.publishAnomaly("ticket_delete_failed", corr, err)
+	}
+}
+
 // CheckpointFn returns the closure the agent loop calls at each safe
 // iteration boundary to refresh the conversation snapshot. It copies the slice
 // (the loop keeps appending after this returns) and is a no-op once the ticket

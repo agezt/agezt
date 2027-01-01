@@ -13,7 +13,7 @@ vi.mock("@/app/api", async (orig) => ({
 import { AuthGate, Login } from "./Login";
 import { HTTPError } from "@/app/api";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/v2/dialog";
-import { onSignedIn, tellSignedOut } from "@/app/api/signed-out";
+import { onSignedIn, tellSignedIn, tellSignedOut } from "@/app/api/signed-out";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -156,6 +156,15 @@ describe("a restart while the page is open", () => {
     fireEvent.pointerDown(field);
     fireEvent.focusIn(field);
     fireEvent.keyDown(field, { key: "Escape" });
+    // Nor does the app hear its shortcuts, and what opens late is under the lock too.
+    const app = vi.fn();
+    window.addEventListener("keydown", app);
+    fireEvent.keyDown(field, { key: "k", ctrlKey: true });
+    window.removeEventListener("keydown", app);
+    expect(app).not.toHaveBeenCalled();
+    const late = document.body.appendChild(document.createElement("div"));
+    await waitFor(() => expect(late.hasAttribute("inert")).toBe(true));
+    late.remove();
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     expect(close).not.toHaveBeenCalled();
   });
@@ -200,6 +209,20 @@ describe("a restart while the page is open", () => {
     expect(container.hasAttribute("inert")).toBe(false);
     expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("half a letter");
     off();
+  });
+
+  it("opens when somebody signed in in another tab", async () => {
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: true });
+    render(page);
+    const draft = await screen.findByLabelText("draft");
+    draft.focus();
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: false });
+    act(() => tellSignedOut());
+    await screen.findByText("Console locked");
+    getJSON.mockResolvedValue({ password_required: true, authed: true });
+    act(() => tellSignedIn());
+    await waitFor(() => expect(screen.queryByText("Console locked")).toBeNull());
+    expect(document.activeElement).toBe(draft);
   });
 
   it("asks for the new link when there is no password", async () => {

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentEvent } from "@/app/events";
+import { HTTPError } from "@/app/api";
+import { tellSignedIn } from "@/app/api/signed-out";
 import { newTurn, type ChatTurn } from "@/lib/chat";
 import { followRun, replay, standingOf, stopWhenBack } from "./chatFollow";
 
@@ -18,7 +20,8 @@ it("knows how a run stands by its last word", () => {
   expect(standingOf(CUT)).toBe("cut");
   expect(standingOf([...AGAIN].reverse())).toBe("running");
   expect(standingOf(DONE)).toBe("over");
-  expect(standingOf([...CUT, e(5, "task.abandoned")])).toBe("over");
+  expect(standingOf([...CUT, e(5, "task.abandoned")])).toBe("cut"); // it is taken up later
+  expect(standingOf([...CUT, e(5, "task.abandoned"), e(6, "task.received")])).toBe("running");
   expect(standingOf([e(1, "task.failed", { reason: "budget" })])).toBe("over");
 });
 
@@ -27,7 +30,11 @@ it("builds the turn again: what was done before the stop, then the answer", () =
   expect(t).toMatchObject({ status: "done", answer: "forty-two", ts: 7, agent: "ada", correlationId: "r1" });
   expect(t.away).toBeUndefined();
   expect(t.tools.map((c) => c.output)).toEqual(["ok"]);
-  expect(replay(newTurn(), [...CUT, e(5, "task.abandoned")])).toMatchObject({ status: "error" });
+  // What was streamed is in no event: it stays until the answer is there.
+  const half = { ...newTurn(), streamedText: "half", timeline: [{ kind: "text" as const, text: "half" }] };
+  const on = replay(replay(half, AGAIN), AGAIN);
+  expect(on).toMatchObject({ status: "streaming", streamedText: "half" });
+  expect(on.timeline).toEqual([{ kind: "text", text: "half" }, { kind: "tool", callId: "c1" }]);
 });
 
 beforeEach(() => void vi.useFakeTimers());
@@ -61,7 +68,7 @@ it("waits while AGEZT is away or locked, however long, and then has the answer",
   expect(x).toMatchObject({ end: "", turn: { status: "streaming" } });
   expect(x.turn.away).toBeUndefined();
   events = DONE;
-  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.advanceTimersByTimeAsync(6_000);
   expect(x).toMatchObject({ end: "over", turn: { status: "done", answer: "forty-two" } });
 });
 
@@ -84,8 +91,9 @@ it("stops a run that is taken up again after Stop was pressed", async () => {
   let events: AgentEvent[] | null = CUT;
   let asked = 0;
   const cancel = async () => {
-    if (++asked === 1) throw new Error("not yet"); // asked before it runs
+    if (++asked === 1) return { cancelled: false }; // asked before it runs
     events = [...AGAIN, e(6, "task.failed", { reason: "canceled" })];
+    return { cancelled: true };
   };
   let over = false;
   void stopWhenBack(async () => {
@@ -109,4 +117,27 @@ it("lets a run be that nobody takes up again", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(end).toHaveBeenCalled();
   expect(cancel).not.toHaveBeenCalled();
+});
+
+it("waits after a crash for the run that AGEZT first calls abandoned", async () => {
+  let events = [e(1, "task.received"), e(2, "task.abandoned")];
+  const x = follow(async () => events);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(x).toMatchObject({ end: "", turn: { away: true } });
+  events = [...events, e(3, "task.received"), e(4, "task.completed", { answer: "late" })];
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(x).toMatchObject({ end: "over", turn: { status: "done", answer: "late" } });
+});
+
+it("asks seldom while it is locked out, and at once after the login", async () => {
+  const read = vi.fn(async (): Promise<AgentEvent[]> => {
+    throw new HTTPError(401, "/api/journal", "HTTP 401");
+  });
+  const x = follow(read);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(read.mock.calls.length).toBeLessThan(140);
+  read.mockResolvedValue(DONE);
+  tellSignedIn();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(x.end).toBe("over");
 });

@@ -19,13 +19,16 @@ vi.mock("@/app/events", () => ({ useEvents: () => ({ subscribe: () => () => {} }
 import { ChatProvider, useChat } from "@/lib/chatStore";
 
 function Page() {
-  const { send, stop, enqueue, queue, busy, messages } = useChat();
+  const { send, stop, newChat, store, selectConversation, sendQueuedNow, enqueue, queue, busy, messages } = useChat();
   const last = messages[messages.length - 1];
   return (
     <div>
       <button onClick={() => send("one")}>send</button>
       <button onClick={() => enqueue("two")}>wait</button>
       <button onClick={stop}>stop</button>
+      <button onClick={newChat}>new</button>
+      <button onClick={sendQueuedNow}>now</button>
+      <button onClick={() => selectConversation(store.conversations.find((c) => c.messages.length > 0)!.id)}>back</button>
       <p data-testid="state">{`${busy ? "busy" : "idle"} ${queue.length}`}</p>
       <p data-testid="answers">{messages.map((m) => (m.role === "assistant" ? m.turn.answer : "")).join("")}</p>
       <p data-testid="last">{last?.role === "assistant" ? `${last.turn.status} ${last.turn.error ?? ""}` : ""}</p>
@@ -51,6 +54,11 @@ async function askAndWait(end: (x: { ok: () => void; no: (e: Error) => void }) =
   await waitFor(() => expect(streamRun).toHaveBeenCalledTimes(1));
   end(x);
 }
+
+const begunThenGone = (x: { ok: () => void }) => {
+  (streamRun.mock.calls[0][1] as (f: object) => void)({ kind: "llm.request", correlation_id: "run-1" });
+  x.ok();
+};
 
 it("keeps the queue when AGEZT was never reached", async () => {
   await askAndWait((x) => x.no(new TypeError("Failed to fetch")));
@@ -103,6 +111,38 @@ it("stops the work when AGEZT is back, if Stop was pressed while it was away", a
   journal.mockResolvedValue({ events: [{ seq: 1, kind: "task.received" }] });
   await waitFor(() => expect(cancel).toHaveBeenCalledWith("/api/cancel_run", { correlation: "run-1" }), { timeout: 4000 });
   journal.mockResolvedValue({ events: [{ seq: 2, kind: "task.failed", payload: { reason: "canceled" } }] });
+});
+
+it("keeps the question and the queue when the page is loaded again meanwhile", async () => {
+  journal.mockRejectedValue(new TypeError("Failed to fetch"));
+  await askAndWait(begunThenGone);
+  window.dispatchEvent(new Event("pagehide"));
+  const saved = localStorage.getItem("agezt.chat.store.v2") ?? "";
+  expect(saved).toContain('"text":"one"');
+  expect(saved).toContain('"text":"two"');
+});
+
+it("writes what becomes of a run into its own conversation", async () => {
+  journal.mockRejectedValue(new TypeError("Failed to fetch"));
+  await askAndWait(begunThenGone);
+  await waitFor(() => expect(screen.getByTestId("last").textContent).toBe("streaming "));
+  fireEvent.click(screen.getByText("new"));
+  await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("idle 0"));
+  expect(screen.getByTestId("last").textContent).toBe("");
+  fireEvent.click(screen.getByText("back"));
+  expect(screen.getByTestId("last").textContent).toMatch(/^error Stopped/);
+});
+
+it("does not send the whole queue after a refusal", async () => {
+  await askAndWait((x) => x.no(new Error("HTTP 401")));
+  await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("idle 1"));
+  fireEvent.click(screen.getByText("wait"));
+  streamRun.mockRejectedValue(new Error("HTTP 401"));
+  fireEvent.click(screen.getByText("now"));
+  await waitFor(() => expect(streamRun).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("idle 1"));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(streamRun).toHaveBeenCalledTimes(2);
 });
 
 it("goes on with the queue after an answer", async () => {

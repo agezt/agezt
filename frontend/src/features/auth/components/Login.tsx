@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { HTTPError, getJSON, postJSON } from "@/app/api";
-import { onSignedOut, tellSignedIn } from "@/app/api/signed-out";
+import { onSignedIn, onSignedOut, tellSignedIn } from "@/app/api/signed-out";
 import { Face } from "@/components/Face";
 import type { FaceMood } from "@/lib/agent";
 import { Button } from "@/components/ui/v2/button";
@@ -46,7 +46,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     probe();
-    return onSignedOut(probe);
+    const off = [onSignedOut(probe), onSignedIn(probe)];
+    return () => off.forEach((f) => f());
   }, [probe]);
   useEffect(() => {
     if (state === "ok") setOpened(true);
@@ -88,23 +89,35 @@ function Above({ children }: { children: React.ReactNode }) {
   // The lock is drawn once its place is in the page: a field takes the focus only there.
   const [placed, setPlaced] = useState(false);
   useLayoutEffect(() => {
-    const rest = [...document.body.children].filter((el) => !el.hasAttribute("inert"));
-    for (const el of rest) el.setAttribute("inert", "");
-    document.body.append(place);
-    const quiet = (e: Event) => e.stopPropagation();
-    const noise = ["pointerdown", "mousedown", "touchstart", "click", "focusin", "focusout"];
-    for (const name of noise) place.addEventListener(name, quiet);
-    // Dialogs listen for Escape on the way down, before the lock has it.
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") e.stopImmediatePropagation();
+    const before = document.activeElement;
+    const rest: Element[] = [];
+    const quieten = () => {
+      for (const el of document.body.children) {
+        if (el === place || el.hasAttribute("inert")) continue;
+        el.setAttribute("inert", "");
+        rest.push(el);
+      }
     };
-    window.addEventListener("keydown", escape, true);
+    document.body.append(place);
+    quieten();
+    // A dialog or a notice that opens under the lock is under it too.
+    const more = new MutationObserver(quieten);
+    more.observe(document.body, { childList: true });
+    const quiet = (e: Event) => e.stopPropagation();
+    const noise = ["pointerdown", "mousedown", "touchstart", "click", "focusin", "focusout", "wheel", "touchmove"];
+    for (const name of noise) place.addEventListener(name, quiet);
+    // No key is for the app: Ctrl+K would open the palette under the lock and take the
+    // password. Typing, Tab and Enter need no listener.
+    const key = (e: KeyboardEvent) => e.stopImmediatePropagation();
+    window.addEventListener("keydown", key, true);
     setPlaced(true);
     return () => {
       for (const name of noise) place.removeEventListener(name, quiet);
-      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("keydown", key, true);
+      more.disconnect();
       place.remove();
       for (const el of rest) el.removeAttribute("inert");
+      if (before instanceof HTMLElement) before.focus();
     };
   }, [place]);
   return placed ? createPortal(children, place) : null;
@@ -114,7 +127,7 @@ function Above({ children }: { children: React.ReactNode }) {
 function NewLink() {
   return (
     <LockScreen mood="asleep" title="This link is no longer valid">
-      <p className="mt-1 text-sm text-ink-muted">
+      <p className="mt-1 text-sm text-ink-muted" role="alert">
         AGEZT makes a new link each time it starts. Open the one it printed at its last start.
       </p>
     </LockScreen>

@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { HTTPError, eventsURLAsync } from "@/app/api";
-import { onSignedIn, tellSignedOut } from "@/app/api/signed-out";
+import { onSignedIn, tellSignedIn, tellSignedOut } from "@/app/api/signed-out";
 import type {
   JournalGrepResponseEventsItem,
 } from "@/app/api/types.generated";
@@ -65,6 +65,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     let wait = FIRST_WAIT_MS;
     let stopped = false;
     let asking = false;
+    let lost = false;
 
     // A browser gives up for good on a stream that answers with an error, and after a
     // restart it does: the key in the address is of the last start. So the page opens the
@@ -94,6 +95,9 @@ export function EventsProvider({ children }: { children: ReactNode }) {
       src = mine;
       mine.onopen = () => {
         wait = FIRST_WAIT_MS;
+        // Let in again, perhaps by a login in another tab.
+        if (lost) tellSignedIn();
+        lost = false;
         setConnected(true);
         // A fresh open starts the staleness clock from zero — a brand-new
         // socket that hasn't seen its first event yet counts as "stale
@@ -105,6 +109,7 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         mine.close();
         if (src !== mine) return;
         src = null;
+        lost = true;
         // lastEventAt stays: the chip says how long ago the last event was.
         setConnected(false);
         again();

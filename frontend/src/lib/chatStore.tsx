@@ -18,6 +18,7 @@ import {
   saveStore,
   activeMessages,
   withActiveMessages,
+  withMessagesOf,
   activePersona,
   withActivePersona,
   activeConvModel,
@@ -236,12 +237,29 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  // Persist the store (skip while a turn is mid-stream — a half-folded turn would
-  // restore as "interrupted"; the settled store is saved on completion).
+  // Persist the store. While a turn streams it changes with every word, so then once a
+  // second: a page that is closed or loaded again keeps the question and what waits. The
+  // half turn comes back as "interrupted".
+  const unsaved = useRef<Store | null>(null);
+  const saving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveNow = useRef(() => {
+    clearTimeout(saving.current);
+    saving.current = undefined;
+    if (unsaved.current) saveStore(unsaved.current);
+    unsaved.current = null;
+  }).current;
   useEffect(() => {
-    if (busy) return;
-    saveStore(store);
-  }, [store, busy]);
+    unsaved.current = store;
+    if (!busy) saveNow();
+    else saving.current ??= setTimeout(saveNow, 1_000);
+  }, [store, busy, saveNow]);
+  useEffect(() => {
+    window.addEventListener("pagehide", saveNow);
+    return () => {
+      window.removeEventListener("pagehide", saveNow);
+      saveNow();
+    };
+  }, [saveNow]);
 
   // Auto-flush the queue (M962): when a run finishes (busy true → false) and the
   // active thread has queued messages, pop the front and send it. Gated on the
@@ -281,15 +299,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     setLearned((prev) => ({ ...prev, [corr]: (prev[corr] || []).filter((x) => x.id !== id) }));
   }
 
-  // Replace the trailing assistant turn (the one currently streaming).
-  function updateLastTurn(fn: (t: ChatTurn) => ChatTurn) {
-    setMessages((prev) => {
-      const next = prev.slice();
+  // Replace the trailing assistant turn (the one currently streaming) of a conversation.
+  function updateLastTurnOf(id: string, fn: (t: ChatTurn) => ChatTurn) {
+    setStore((s) => {
+      const next = (s.conversations.find((c) => c.id === id)?.messages ?? []).slice();
       const last = next[next.length - 1];
-      if (last && last.role === "assistant") {
-        next[next.length - 1] = { role: "assistant", turn: fn(last.turn) };
-      }
-      return next;
+      if (last?.role !== "assistant") return s;
+      next[next.length - 1] = { role: "assistant", turn: fn(last.turn) };
+      return withMessagesOf(s, id, next, Date.now());
     });
   }
 
@@ -299,11 +316,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // NOT abort the run — it keeps folding into the store and persists on finish.
   async function streamIntent(intent: string, history: ChatHistoryTurn[], images?: string[]) {
     setBusy(true);
+    // The person may look at another conversation by the time a word of this one comes.
+    const conversation = store.activeId;
+    const updateLastTurn = (fn: (t: ChatTurn) => ChatTurn) => updateLastTurnOf(conversation, fn);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     activeCorrRef.current = null;
     lostRef.current = false;
     let settled = false;
+    let settledWell = false;
     let cut = false; // AGEZT stopped the run; only its events say whether it goes on
     // The run goes on after the next start of AGEZT, and its answer belongs here.
     const follow = async () => {
@@ -348,6 +369,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           if (wasCut(f) || streamCut(f)) cut = true;
           if (cut && (f.kind === "task.failed" || f.kind === "error")) return;
           if (f.kind === "done" || f.kind === "error") settled = true;
+          if (f.kind === "done") settledWell = true;
           updateLastTurn((t) => foldChatFrame(t, f));
         },
         ctrl.signal,
@@ -368,6 +390,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         updateLastTurn((t) => ({ ...t, status: "error", error: (e as Error).message }));
       }
     } finally {
+      // A turn that did not even begin is no reason to send the next one after it.
+      if (!activeCorrRef.current && !settledWell && !ctrl.signal.aborted) lostRef.current = true;
       abortRef.current = null;
       activeCorrRef.current = null;
       awayRef.current = false;
@@ -402,7 +426,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     if (awayRef.current) {
       lostRef.current = true; // what waits in the queue has nobody to go to either
       void stopWhenBack(() => eventsOf(corr), cancel);
-    } else void cancel().catch(() => {});
+    } else void cancel().catch(() => stopWhenBack(() => eventsOf(corr), cancel));
   }
 
   // ensureSummary folds older history into one briefing when the thread has

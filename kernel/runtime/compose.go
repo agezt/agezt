@@ -659,7 +659,7 @@ func Open(cfg Config) (*Kernel, error) {
 	// halt/resume/cancel surface over the module's live-run registry, and
 	// reaches the daemon only for the two side effects it cannot perform
 	// itself (Suspend, PublishBus).
-	k.lifecycle = lifecycle.New(k.registry, k)
+	k.lifecycle = lifecycle.New(k.registry, k).OnCancel(k.tickets.Forget)
 
 	// Wire the runner sub-manager (Day 22 split). The Runner holds
 	// a KernelAPI reference; Day 23 will move the 260-line RunWith

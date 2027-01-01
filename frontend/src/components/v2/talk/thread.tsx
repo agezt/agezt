@@ -209,7 +209,7 @@ function Answer({
         })}
 
         {streaming && turn.away ? (
-          <Working label="AGEZT stopped. The answer comes when it is back" />
+          <Working label="Interrupted. The answer comes when the work goes on" />
         ) : (
           working && <Working label={toolRuns ? "Working" : "Thinking"} />
         )}
