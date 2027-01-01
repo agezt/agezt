@@ -33,12 +33,12 @@ func decodeOneBot(t *testing.T, body string) onebotBody {
 func TestParseEvent(t *testing.T) {
 	priv := `{"post_type":"message","message_type":"private","message_id":42,"user_id":12345,"raw_message":"hi"}`
 	m, ok := parseEvent(decodeOneBot(t, priv))
-	if !ok || m.sender != "12345" || m.target != "private:12345" || m.text != "hi" || m.id != "42" {
+	if !ok || m.Sender != "12345" || m.Target != "private:12345" || m.Text != "hi" || m.ID != "42" {
 		t.Fatalf("private = %+v ok=%v", m, ok)
 	}
 	grp := `{"post_type":"message","message_type":"group","message_id":7,"user_id":1,"group_id":999,"message":"yo"}`
 	g, ok := parseEvent(decodeOneBot(t, grp))
-	if !ok || g.target != "group:999" || g.sender != "1" {
+	if !ok || g.Target != "group:999" || g.Sender != "1" {
 		t.Fatalf("group = %+v ok=%v", g, ok)
 	}
 	// non-message post types dropped.
@@ -48,23 +48,23 @@ func TestParseEvent(t *testing.T) {
 	// CQ image/record codes are pulled out as media (URL decoded) and stripped from text.
 	cq := `{"post_type":"message","message_type":"private","message_id":9,"user_id":5,"raw_message":"look [CQ:image,file=a.jpg,url=https://x.test/a.jpg] and [CQ:record,url=https://x.test/v.amr]"}`
 	c, ok := parseEvent(decodeOneBot(t, cq))
-	if !ok || len(c.media) != 2 {
+	if !ok || len(c.Media) != 2 {
 		t.Fatalf("cq media = %+v ok=%v", c, ok)
 	}
-	if c.media[0].kind != "image" || c.media[0].url != "https://x.test/a.jpg" {
-		t.Fatalf("image media = %+v", c.media[0])
+	if c.Media[0].Kind != "image" || c.Media[0].URL != "https://x.test/a.jpg" {
+		t.Fatalf("image media = %+v", c.Media[0])
 	}
-	if c.media[1].kind != "audio" || c.media[1].url != "https://x.test/v.amr" {
-		t.Fatalf("record media = %+v", c.media[1])
+	if c.Media[1].Kind != "audio" || c.Media[1].URL != "https://x.test/v.amr" {
+		t.Fatalf("record media = %+v", c.Media[1])
 	}
-	if strings.Contains(c.text, "CQ:") {
-		t.Fatalf("CQ codes should be stripped from text: %q", c.text)
+	if strings.Contains(c.Text, "CQ:") {
+		t.Fatalf("CQ codes should be stripped from text: %q", c.Text)
 	}
 }
 
 func TestExtractCQMediaUnescape(t *testing.T) {
 	_, media := extractCQMedia(`[CQ:image,url=https://x.test/a&#44;b.jpg&amp;k=1]`)
-	if len(media) != 1 || media[0].url != "https://x.test/a,b.jpg&k=1" {
+	if len(media) != 1 || media[0].URL != "https://x.test/a,b.jpg&k=1" {
 		t.Fatalf("unescape = %+v", media)
 	}
 }
@@ -143,7 +143,7 @@ func TestDispatchRepliesViaGateway(t *testing.T) {
 		},
 		HTTPClient: srv.Client(),
 	})
-	ch.dispatch(context.Background(), inbound{sender: "12345", target: "private:12345", text: "ping", id: "1"})
+	ch.dispatch(context.Background(), inbound{Sender: "12345", Target: "private:12345", Text: "ping", ID: "1"})
 	var p map[string]any
 	_ = json.Unmarshal([]byte(body), &p)
 	if p["message_type"] != "private" || p["message"] != "pong" {

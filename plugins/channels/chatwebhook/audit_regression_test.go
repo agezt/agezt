@@ -23,12 +23,12 @@ func TestDispatch_StrangersDoNotEvictDedup(t *testing.T) {
 		},
 	})
 	ctx := context.Background()
-	ch.dispatch(ctx, inbound{sender: "alice", id: "p-1", text: "hi"})
-	ch.dispatch(ctx, inbound{sender: "alice", id: "p-1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "alice", ID: "p-1", Text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "alice", ID: "p-1", Text: "hi"})
 	for i := 0; i < dedupCapacity+16; i++ {
-		ch.dispatch(ctx, inbound{sender: "stranger", id: fmt.Sprintf("spam-%d", i), text: "flood"})
+		ch.dispatch(ctx, inbound{Sender: "stranger", ID: fmt.Sprintf("spam-%d", i), Text: "flood"})
 	}
-	ch.dispatch(ctx, inbound{sender: "alice", id: "p-1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "alice", ID: "p-1", Text: "hi"})
 	if got := ran.Load(); got != 1 {
 		t.Fatalf("handler ran %d times, want 1", got)
 	}

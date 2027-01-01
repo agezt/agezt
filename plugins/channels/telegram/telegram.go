@@ -67,8 +67,10 @@ type Channel struct {
 	// there; nil when nobody bound it.
 	save func(name string, data []byte) (path string, err error)
 
-	queues map[string]chan *tgMessage // per chat; only the poll loop touches it
-	wg     sync.WaitGroup             // chat workers and button presses
+	queues  map[string]chan queued // per chat; only the poll loop touches it
+	waiting *channel.Waiting       // the same messages, for after a restart
+	tookUp  map[[2]int64]struct{}  // chat and id of the messages that waited at the last stop
+	wg      sync.WaitGroup         // chat workers and button presses
 
 	mu      sync.Mutex
 	running map[string]*runningMsg // run id → its unfinished message
@@ -97,7 +99,8 @@ func New(cfg Config) *Channel {
 	}
 	return &Channel{
 		approvers: approvers,
-		queues:    map[string]chan *tgMessage{},
+		queues:    map[string]chan queued{},
+		tookUp:    map[[2]int64]struct{}{},
 		running:   map[string]*runningMsg{},
 		prompts:   map[string]*openPrompt{},
 
@@ -202,6 +205,8 @@ func (c *Channel) Start(ctx context.Context) error {
 			{"command": "help", "description": "What you can write here"},
 		}})
 	})
+	c.waiting = channel.WaitingOf(ctx)
+	c.takeUp(ctx)
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil

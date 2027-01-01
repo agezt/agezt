@@ -50,11 +50,11 @@ func pkcs7PadTest(b []byte, blockSize int) []byte {
 
 func TestParseMessageMedia(t *testing.T) {
 	img, ok := parseMessage([]byte(`<xml><FromUserName>u1</FromUserName><MsgType>image</MsgType><MediaId>MID1</MediaId><MsgId>2</MsgId></xml>`))
-	if !ok || img.mediaType != "image" || img.mediaID != "MID1" {
+	if !ok || img.MediaType != "image" || img.MediaID != "MID1" {
 		t.Fatalf("image = %+v ok=%v", img, ok)
 	}
 	voc, ok := parseMessage([]byte(`<xml><FromUserName>u1</FromUserName><MsgType>voice</MsgType><MediaId>MID2</MediaId><MsgId>3</MsgId></xml>`))
-	if !ok || voc.mediaType != "audio" || voc.mediaID != "MID2" {
+	if !ok || voc.MediaType != "audio" || voc.MediaID != "MID2" {
 		t.Fatalf("voice = %+v ok=%v", voc, ok)
 	}
 	if _, ok := parseMessage([]byte(`<xml><MsgType>location</MsgType></xml>`)); ok {
@@ -77,7 +77,7 @@ func TestEncryptDecryptRoundTrip(t *testing.T) {
 		t.Fatalf("decrypt = %q recv=%q", msg, recv)
 	}
 	m, ok := parseMessage(msg)
-	if !ok || m.sender != "user1" || m.text != "hello" || m.id != "99" {
+	if !ok || m.Sender != "user1" || m.Text != "hello" || m.ID != "99" {
 		t.Fatalf("parseMessage = %+v ok=%v", m, ok)
 	}
 }

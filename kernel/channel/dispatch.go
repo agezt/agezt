@@ -34,16 +34,24 @@ type Dispatcher struct {
 	closed bool
 	urgent int                 // approval answers being handled outside the queues
 	queues map[string][]func() // a key is present while its worker runs
+	room   *Waiting            // where what is not done yet outlives a restart
 	wg     sync.WaitGroup
 }
 
 // Start makes work run until ctx ends, whoever hands it in. The channel's own
 // Start defers wait, which returns once all work has stopped; ctx must have
 // ended by then, or nothing be coming in any more.
-func (d *Dispatcher) Start(ctx context.Context) (wait func()) {
+func (d *Dispatcher) Start(ctx context.Context) (wait func()) { return d.start(ctx, nil, nil) }
+
+// start is Start, with what was left over from the last time. That goes before anything
+// that arrives now, and there is room for it however much it is.
+func (d *Dispatcher) start(ctx context.Context, room *Waiting, left []Job) (wait func()) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.base = ctx
+	d.base, d.room = ctx, room
+	for _, j := range left {
+		d.enqueue(ctx, j, true)
+	}
 	return func() {
 		d.mu.Lock()
 		d.closed = true // work let in before this has been counted
@@ -64,7 +72,23 @@ type Job struct {
 	// answer to a request does not queue: the run it would wait for may be the one
 	// that is waiting for it.
 	Text string
-	Run  func(context.Context)
+	// Message is what Run works on, for a channel that is started with StartWork. It is
+	// kept as JSON until its turn has come, so its fields must be exported.
+	Message any
+	Run     func(context.Context)
+
+	kept *Kept
+}
+
+// keep writes the message of j down, if it can be worked on again after a restart. While
+// the channel stops, only one that nobody delivers again is worth it.
+func (d *Dispatcher) keep(j *Job, lastCopy bool) {
+	d.mu.Lock()
+	room, on := d.room, d.base != nil && !d.closed && d.base.Err() == nil
+	d.mu.Unlock()
+	if (on || lastCopy) && j.Known && j.Message != nil && Queued(j.Text) {
+		j.kept = room.Keep(j.Message)
+	}
 }
 
 const strangers = "\x00strangers"
@@ -73,10 +97,12 @@ const strangers = "\x00strangers"
 // before Start. False means there was no room and the platform should be told to
 // deliver the message again; a stranger's is dropped instead.
 func (d *Dispatcher) Do(ctx context.Context, j Job) bool {
+	d.keep(&j, false)
 	refused := d.try(ctx, j)
 	if refused == "" || !j.Known {
 		return true
 	}
+	j.kept.Drop() // the platform has it
 	if j.Publisher != nil {
 		journalChannelError(j.Publisher, j.Channel, refused)
 	}
@@ -87,6 +113,7 @@ func (d *Dispatcher) Do(ctx context.Context, j Job) bool {
 // must not lose it: when there is no room it waits for some. A stranger's
 // message is dropped instead.
 func (d *Dispatcher) Wait(ctx context.Context, j Job) {
+	d.keep(&j, true)
 	for d.try(ctx, j) != "" && j.Known {
 		select {
 		case <-ctx.Done():
@@ -109,6 +136,11 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 	if d.closed || base.Err() != nil {
 		return "the channel is stopping"
 	}
+	return d.enqueue(base, j, false)
+}
+
+// enqueue is called with d.mu held. always takes j even if there is no room.
+func (d *Dispatcher) enqueue(base context.Context, j Job, always bool) (refused string) {
 	key := j.Key
 	if !j.Known {
 		key = strangers
@@ -123,13 +155,13 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 	}
 	run := func() { d.untilReleased(base, j) }
 	if waiting, busy := d.queues[key]; busy {
-		if len(waiting) >= chatQueueLen {
+		if len(waiting) >= chatQueueLen && !always {
 			return "too many messages are waiting in one chat; one was not taken"
 		}
 		d.queues[key] = append(waiting, run)
 		return ""
 	}
-	if j.Known && len(d.queues) >= maxBusyChats {
+	if j.Known && len(d.queues) >= maxBusyChats && !always {
 		return "too many chats are being answered at once; a message was not taken"
 	}
 	if d.queues == nil {
@@ -168,7 +200,7 @@ func (d *Dispatcher) untilReleased(base context.Context, j Job) {
 	release := sync.OnceFunc(func() { close(released) })
 	d.wg.Go(func() {
 		defer close(done)
-		Guard(j.Publisher, j.Channel, func() { j.Run(context.WithValue(base, releaseKey{}, release)) })
+		Guard(j.Publisher, j.Channel, func() { j.kept.Work(context.WithValue(base, releaseKey{}, release), j.Key, j.Run) })
 	})
 	select {
 	case <-done:

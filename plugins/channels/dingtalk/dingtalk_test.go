@@ -25,7 +25,7 @@ func TestParseInbound(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, ok := parseInbound(d)
-	if !ok || m.sender != "S1" || m.text != "hello" || m.id != "M1" || m.replyURL != "http://x/reply" {
+	if !ok || m.Sender != "S1" || m.Text != "hello" || m.ID != "M1" || m.ReplyURL != "http://x/reply" {
 		t.Fatalf("parseInbound = %+v ok=%v", m, ok)
 	}
 }
@@ -78,7 +78,7 @@ func TestDispatchRepliesToConfiguredWebhook(t *testing.T) {
 		HTTPClient: srv.Client(),
 	})
 	// replyURL points at a non-dingtalk host → refused → falls back to WebhookURL.
-	ch.dispatch(context.Background(), inbound{sender: "S1", text: "ping", id: "M1", replyURL: srv.URL})
+	ch.dispatch(context.Background(), inbound{Sender: "S1", Text: "ping", ID: "M1", ReplyURL: srv.URL})
 	var p map[string]any
 	_ = json.Unmarshal([]byte(got), &p)
 	if p["msgtype"] != "text" {
@@ -86,7 +86,7 @@ func TestDispatchRepliesToConfiguredWebhook(t *testing.T) {
 	}
 	// non-allowlisted gets no reply (got unchanged).
 	got = ""
-	ch.dispatch(context.Background(), inbound{sender: "Sx", text: "ping", id: "M2"})
+	ch.dispatch(context.Background(), inbound{Sender: "Sx", Text: "ping", ID: "M2"})
 	if got != "" {
 		t.Fatalf("non-allowlisted replied: %s", got)
 	}

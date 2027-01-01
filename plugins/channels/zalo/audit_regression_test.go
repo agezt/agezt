@@ -33,12 +33,12 @@ func TestZalo_RejectsAPIErrorAndProtectsDedup(t *testing.T) {
 		t.Fatal("Send must fail on non-zero error code on HTTP 200")
 	}
 	ctx := context.Background()
-	ch.dispatch(ctx, inbound{sender: "U1", id: "Z1", text: "hi"})
-	ch.dispatch(ctx, inbound{sender: "U1", id: "Z1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "U1", ID: "Z1", Text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "U1", ID: "Z1", Text: "hi"})
 	for i := 0; i < dedupCapacity+16; i++ {
-		ch.dispatch(ctx, inbound{sender: "U2", id: fmt.Sprintf("S-%d", i), text: "x"})
+		ch.dispatch(ctx, inbound{Sender: "U2", ID: fmt.Sprintf("S-%d", i), Text: "x"})
 	}
-	ch.dispatch(ctx, inbound{sender: "U1", id: "Z1", text: "hi"})
+	ch.dispatch(ctx, inbound{Sender: "U1", ID: "Z1", Text: "hi"})
 	if ran.Load() != 1 {
 		t.Fatalf("ran = %d, want 1", ran.Load())
 	}

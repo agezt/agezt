@@ -71,6 +71,17 @@ func TestAReadWaitsForTheReplacement(t *testing.T) {
 	}
 }
 
+func TestARemovalWaitsForAReader(t *testing.T) {
+	path := seed(t, "old")
+	openFor(t, path, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, 200*time.Millisecond)
+	if err := Remove(path); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("it is still there: %v", err)
+	}
+}
+
 func TestARefusalThatStaysIsReported(t *testing.T) {
 	path := seed(t, "old")
 	openFor(t, path, windows.FILE_SHARE_READ, busyFor+500*time.Millisecond)

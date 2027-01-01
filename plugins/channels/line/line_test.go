@@ -30,7 +30,7 @@ func decodeWebhook(t *testing.T, body []byte) lineWebhook {
 func TestParseWebhook(t *testing.T) {
 	body := []byte(`{"events":[{"type":"message","replyToken":"R1","source":{"type":"user","userId":"U123"},"message":{"type":"text","id":"M1","text":"hi"}}]}`)
 	got := parseWebhook(decodeWebhook(t, body))
-	if len(got) != 1 || got[0].userID != "U123" || got[0].replyToken != "R1" || got[0].text != "hi" || got[0].id != "M1" {
+	if len(got) != 1 || got[0].UserID != "U123" || got[0].ReplyToken != "R1" || got[0].Text != "hi" || got[0].ID != "M1" {
 		t.Fatalf("parseWebhook = %+v", got)
 	}
 	// non-text and non-message events are dropped.
@@ -100,17 +100,17 @@ func TestInboundRepliesViaReplyToken(t *testing.T) {
 		},
 		HTTPClient: srv.Client(),
 	})
-	ch.dispatch(context.Background(), inbound{userID: "U123", replyToken: "R1", text: "ping", id: "M1"})
+	ch.dispatch(context.Background(), inbound{UserID: "U123", ReplyToken: "R1", Text: "ping", ID: "M1"})
 	if replies != 1 || lastToken != "R1" {
 		t.Fatalf("expected reply to R1, replies=%d token=%q", replies, lastToken)
 	}
 	// dedup by message id.
-	ch.dispatch(context.Background(), inbound{userID: "U123", replyToken: "R2", text: "ping", id: "M1"})
+	ch.dispatch(context.Background(), inbound{UserID: "U123", ReplyToken: "R2", Text: "ping", ID: "M1"})
 	if replies != 1 {
 		t.Fatalf("dedup failed, replies=%d", replies)
 	}
 	// non-allowlisted sender gets no reply.
-	ch.dispatch(context.Background(), inbound{userID: "Uxxx", replyToken: "R3", text: "ping", id: "M2"})
+	ch.dispatch(context.Background(), inbound{UserID: "Uxxx", ReplyToken: "R3", Text: "ping", ID: "M2"})
 	if replies != 1 {
 		t.Fatalf("non-allowlisted should not reply, replies=%d", replies)
 	}

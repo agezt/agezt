@@ -29,12 +29,12 @@ const (
 
 // inboundMail is one fetched message, normalized.
 type inboundMail struct {
-	from      string // bare sender address (allowlist + reply target)
-	subject   string
-	body      string
-	messageID string
-	automatic bool   // an out-of-office note or the like
-	raw       []byte // all of it, which is what a signature covers
+	From      string // bare sender address (allowlist + reply target)
+	Subject   string
+	Body      string
+	MessageID string
+	Automatic bool   // an out-of-office note or the like
+	Raw       []byte // all of it, which is what a signature covers
 }
 
 // startInbound polls the configured mailbox until ctx is cancelled. Returns
@@ -65,13 +65,25 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 				continue // retry next tick
 			}
 			for _, m := range mails {
-				if !c.verify || !c.allow.Allows(m.from) {
-					m.raw = nil // it is not going to be checked
+				if !c.verify || !c.allow.Allows(m.From) {
+					m.Raw = nil // it is not going to be checked
 				}
-				c.held.Add(int64(len(m.raw)))
-				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "email", Key: m.from, Known: c.allow.Allows(m.from), Run: func(ctx context.Context) { c.dispatchInbound(ctx, m) }})
+				c.work.Wait(ctx, c.job(m))
 			}
 		}
+	}
+}
+
+// job is the work on one mail. It is held from now on.
+func (c *Channel) job(m inboundMail) channel.Job {
+	c.held.Add(int64(len(m.Raw)))
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "email",
+		Key:       m.From,
+		Known:     c.allow.Allows(m.From),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatchInbound(ctx, m) },
 	}
 }
 
@@ -111,53 +123,59 @@ func (c *Channel) poll(ctx context.Context) ([]inboundMail, error) {
 }
 
 func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
-	release := sync.OnceFunc(func() { c.held.Add(-int64(len(m.raw))); m.raw = nil })
+	release := sync.OnceFunc(func() { c.held.Add(-int64(len(m.Raw))); m.Raw = nil })
 	defer release()
-	if m.from == "" || strings.TrimSpace(m.body) == "" && strings.TrimSpace(m.subject) == "" {
+	if m.From == "" || strings.TrimSpace(m.Body) == "" && strings.TrimSpace(m.Subject) == "" {
 		return
 	}
-	text := m.subject
-	if strings.TrimSpace(m.body) != "" {
+	text := m.Subject
+	if strings.TrimSpace(m.Body) != "" {
 		if text != "" {
 			text += "\n\n"
 		}
-		text += m.body
+		text += m.Body
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "email",
-		ChannelID:    m.from,
-		Sender:       m.from,
+		ChannelID:    m.From,
+		Sender:       m.From,
 		Text:         text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(m.from)
+	allowed := c.allow.Allows(m.From)
 	if !allowed {
 		c.emitInbound(msg, corr, "", "sender not allowed")
 		return
 	}
-	if c.verify {
+	if c.verify && !channel.Begun(ctx) { // what had begun was checked
 		r := c.checkSender(ctx, m)
 		release() // the run may take long
+		if r != nil && ctx.Err() != nil && channel.StillKept(ctx) {
+			return // AGEZT stops; it is checked at the next start
+		}
 		if r != nil {
 			c.emitInbound(msg, corr, "", "sender not verified: "+r.Error())
-			if !m.automatic {
-				c.tellRefused(ctx, m.from, r)
+			if !m.Automatic {
+				c.tellRefused(ctx, m.From, r)
 			}
 			return
 		}
 	}
-	ref := mailRef(m) // only now: anybody can write an id that somebody else is about to use
-	if again, err := c.actedOn(ref); err != nil {
-		c.emitInbound(msg, corr, "", "not known whether it came before: "+err.Error())
-		return
-	} else if again {
-		return
+	ref := mailRef(m)        // only now: anybody can write an id that somebody else is about to use
+	if !channel.Begun(ctx) { // otherwise it is this mail that is in the journal
+		if again, err := c.actedOn(ref); err != nil {
+			c.emitInbound(msg, corr, "", "not known whether it came before: "+err.Error())
+			return
+		} else if again {
+			return
+		}
 	}
-	if m.automatic {
+	if m.Automatic {
 		c.emitInbound(msg, corr, ref, "sent by a machine")
 		return
 	}
+	channel.Begin(ctx)
 	c.emitInbound(msg, corr, ref, "")
 	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.handler(ctx, msg, corr)
@@ -170,7 +188,7 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 	// Reply over SMTP to the sender (who is allowlisted). Subject threads as Re:.
 	channel.Deliver(ctx, corr, func() error {
 		return c.Send(ctx, channel.Outbound{
-			ChannelID: m.from,
+			ChannelID: m.From,
 			Text:      rep.Text,
 			Priority:  channel.PriorityNotify,
 		})

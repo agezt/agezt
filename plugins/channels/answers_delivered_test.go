@@ -40,7 +40,7 @@ func TestAnswersAreDelivered(t *testing.T) {
 			t.Errorf("%s asks the agent but does not use channel.Deliver for the answer", dir)
 		}
 		// Deliver knows the account by the context of Start.
-		if !strings.Contains(src.String(), "work.Start(ctx)") && !strings.Contains(src.String(), "c.baseCtx = ctx") && dir != "telegram" {
+		if !strings.Contains(src.String(), "channel.StartWork(ctx, ") && !strings.Contains(src.String(), "c.baseCtx = ctx") && dir != "telegram" {
 			t.Errorf("%s does not handle messages with the context of Start", dir)
 		}
 		// Services limit how fast one may write, and a lost part of an answer is lost.

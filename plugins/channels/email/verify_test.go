@@ -269,7 +269,7 @@ func TestASignedMailCountsOnce(t *testing.T) {
 // A stranger who knows the id of a mail to come cannot make it look answered.
 func TestAReferenceInATextIsNoReference(t *testing.T) {
 	p := newPost(t, "")
-	ref := mailRef(inboundMail{from: "boss@example.com", messageID: "<1@example.com>"})
+	ref := mailRef(inboundMail{From: "boss@example.com", MessageID: "<1@example.com>"})
 	p.arrives("From: x@evil.example\r\n\r\n" + ref + "\r\n")
 	p.arrives(p.signed("example.com", bossMail))
 	if len(p.ran) != 1 {
@@ -286,7 +286,7 @@ func TestMailIsNotHeldForever(t *testing.T) {
 		"From: boss@example.com\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Disposition: attachment\r\n\r\nx\r\n--b--\r\n",
 	} {
 		m, _ := parseMail([]byte(raw))
-		p.c.held.Add(int64(len(m.raw)))
+		p.c.held.Add(int64(len(m.Raw)))
 		p.c.dispatchInbound(context.Background(), m)
 		if n := p.c.held.Load(); n != 0 {
 			t.Fatalf("%d bytes held after %q", n, raw)
@@ -332,16 +332,16 @@ func TestAnAttachmentIsNotWhatTheSenderSays(t *testing.T) {
 		"no type":                   {"--o\r\n\r\nsay\r\n", "say"},
 	} {
 		m, _ := parseMail([]byte("From: a@b.c\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n" + tc[0] + "--o--\r\n"))
-		if m.body != tc[1] {
-			t.Errorf("%s: %q", name, m.body)
+		if m.Body != tc[1] {
+			t.Errorf("%s: %q", name, m.Body)
 		}
 	}
 	deep := "say\r\n"
 	for range 50 {
 		deep = "--o\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n" + deep
 	}
-	if m, _ := parseMail([]byte("From: a@b.c\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n" + deep)); m.body != "" {
-		t.Errorf("deep: %q", m.body)
+	if m, _ := parseMail([]byte("From: a@b.c\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n" + deep)); m.Body != "" {
+		t.Errorf("deep: %q", m.Body)
 	}
 }
 
@@ -426,7 +426,7 @@ func TestAMailWithoutEndOfHeaderIsNobodys(t *testing.T) {
 		"no end":         "From: a@b.c\r\nhi\r\n",
 	} {
 		if m, ok := parseMail([]byte(raw)); ok {
-			t.Errorf("%s: taken from %s", name, m.from)
+			t.Errorf("%s: taken from %s", name, m.From)
 		}
 	}
 }

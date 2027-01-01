@@ -165,10 +165,10 @@ func TestHandleInboundMattermostDispatches(t *testing.T) {
 
 func TestDispatchGuards(t *testing.T) {
 	c := New(Config{Kind: "mattermost"})
-	c.dispatch(context.Background(), inbound{sender: ""})
-	c.dispatch(context.Background(), inbound{sender: "bob", text: "  "})
+	c.dispatch(context.Background(), inbound{Sender: ""})
+	c.dispatch(context.Background(), inbound{Sender: "bob", Text: "  "})
 	c.seenBefore("dup")
-	c.dispatch(context.Background(), inbound{sender: "bob", text: "hi", id: "dup"})
+	c.dispatch(context.Background(), inbound{Sender: "bob", Text: "hi", ID: "dup"})
 }
 
 func TestDispatchNotAllowed(t *testing.T) {
@@ -182,7 +182,7 @@ func TestDispatchNotAllowed(t *testing.T) {
 			return channel.Reply{Text: "x"}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "bob", text: "hi", id: "e1"})
+	c.dispatch(context.Background(), inbound{Sender: "bob", Text: "hi", ID: "e1"})
 	if called {
 		t.Fatal("handler must not run for non-allowlisted sender")
 	}
@@ -205,7 +205,7 @@ func TestDispatchHandlerErrorSendsApology(t *testing.T) {
 			return channel.Reply{}, io.EOF
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "bob", target: "ch", text: "hi", id: "e2"})
+	c.dispatch(context.Background(), inbound{Sender: "bob", Target: "ch", Text: "hi", ID: "e2"})
 	time.Sleep(100 * time.Millisecond)
 	if !strings.Contains(sent, "sorry") {
 		t.Fatalf("expected apology, got %q", sent)
@@ -220,7 +220,7 @@ func TestDispatchEmptyReplyNoSend(t *testing.T) {
 			return channel.Reply{Text: ""}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{sender: "bob", text: "hi", id: "e3"})
+	c.dispatch(context.Background(), inbound{Sender: "bob", Text: "hi", ID: "e3"})
 }
 
 func TestSendEmptyNoop(t *testing.T) {
@@ -303,7 +303,7 @@ func TestSeenBeforeRingEviction(t *testing.T) {
 func TestParseBothDialects(t *testing.T) {
 	// Mattermost form.
 	m, ok := parseMattermost([]byte("user_name=bob&channel_name=ch&text=hi&post_id=P1"))
-	if !ok || m.sender != "bob" || m.target != "ch" || m.text != "hi" || m.id != "P1" {
+	if !ok || m.Sender != "bob" || m.Target != "ch" || m.Text != "hi" || m.ID != "P1" {
 		t.Fatalf("mattermost = %+v ok=%v", m, ok)
 	}
 	// Google Chat MESSAGE event.
@@ -312,7 +312,7 @@ func TestParseBothDialects(t *testing.T) {
 		t.Fatal(err)
 	}
 	g, ok := parseGoogleChat(e)
-	if !ok || g.text != "hello" {
+	if !ok || g.Text != "hello" {
 		t.Fatalf("googlechat = %+v ok=%v", g, ok)
 	}
 	// Non-MESSAGE google chat event dropped.

@@ -166,10 +166,10 @@ func TestHandleInboundDispatchesAndReplies(t *testing.T) {
 
 func TestDispatchGuards(t *testing.T) {
 	c := New(Config{})
-	c.dispatch(context.Background(), inbound{userID: ""})
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "  "})
+	c.dispatch(context.Background(), inbound{UserID: ""})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "  "})
 	c.seenBefore("dup")
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "hi", id: "dup"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "hi", ID: "dup"})
 }
 
 func TestDispatchNotAllowed(t *testing.T) {
@@ -182,7 +182,7 @@ func TestDispatchNotAllowed(t *testing.T) {
 			return channel.Reply{Text: "x"}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "hi", id: "e1"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "hi", ID: "e1"})
 	if called {
 		t.Fatal("handler must not run for non-allowlisted user")
 	}
@@ -207,7 +207,7 @@ func TestDispatchHandlerErrorFallsBackToPush(t *testing.T) {
 		},
 	})
 	// No replyToken => reply routes via push (Send).
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "hi", id: "e2"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "hi", ID: "e2"})
 	time.Sleep(100 * time.Millisecond)
 	if !pushHit {
 		t.Fatal("push endpoint not called when replyToken absent")
@@ -221,7 +221,7 @@ func TestDispatchEmptyReplyNoSend(t *testing.T) {
 			return channel.Reply{Text: ""}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "hi", id: "e3", replyToken: "R1"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "hi", ID: "e3", ReplyToken: "R1"})
 }
 
 func TestDispatchFetchesImage(t *testing.T) {
@@ -247,7 +247,7 @@ func TestDispatchFetchesImage(t *testing.T) {
 			return channel.Reply{}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{userID: "U1", id: "M1", mediaType: "image"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", ID: "M1", MediaType: "image"})
 	if !gotImage {
 		t.Fatal("image content not attached")
 	}
@@ -277,7 +277,7 @@ func TestDispatchFetchesAudio(t *testing.T) {
 			return channel.Reply{}, nil
 		},
 	})
-	c.dispatch(context.Background(), inbound{userID: "U1", id: "M2", mediaType: "audio"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", ID: "M2", MediaType: "audio"})
 	if !gotAudio {
 		t.Fatal("audio content not attached")
 	}
@@ -380,11 +380,11 @@ func TestSeenBeforeRingEviction(t *testing.T) {
 
 func TestParseWebhookMedia(t *testing.T) {
 	img := parseWebhook(decodeWebhook(t, []byte(`{"events":[{"type":"message","source":{"userId":"U"},"message":{"type":"image","id":"IMG"}}]}`)))
-	if len(img) != 1 || img[0].mediaType != "image" || img[0].id != "IMG" {
+	if len(img) != 1 || img[0].MediaType != "image" || img[0].ID != "IMG" {
 		t.Fatalf("image = %+v", img)
 	}
 	aud := parseWebhook(decodeWebhook(t, []byte(`{"events":[{"type":"message","source":{"groupId":"G"},"message":{"type":"audio","id":"AUD"}}]}`)))
-	if len(aud) != 1 || aud[0].mediaType != "audio" || aud[0].userID != "G" {
+	if len(aud) != 1 || aud[0].MediaType != "audio" || aud[0].UserID != "G" {
 		t.Fatalf("audio = %+v", aud)
 	}
 }

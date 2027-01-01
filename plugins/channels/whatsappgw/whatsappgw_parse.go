@@ -51,7 +51,7 @@ func parseWAHA(w whatsappgwBody) []inbound {
 	if w.Payload.FromMe || w.Payload.From == "" {
 		return nil
 	}
-	return []inbound{{from: bareNumber(w.Payload.From), text: w.Payload.Body, id: w.Payload.ID}}
+	return []inbound{{From: bareNumber(w.Payload.From), Text: w.Payload.Body, ID: w.Payload.ID}}
 }
 
 // parseEvolution reads an Evolution "messages.upsert" webhook:
@@ -64,7 +64,7 @@ func parseEvolution(e whatsappgwBody) []inbound {
 	if text == "" {
 		text = e.Data.Message.ExtendedTextMessage.Text
 	}
-	return []inbound{{from: bareNumber(e.Data.Key.RemoteJid), text: text, id: e.Data.Key.ID}}
+	return []inbound{{From: bareNumber(e.Data.Key.RemoteJid), Text: text, ID: e.Data.Key.ID}}
 }
 
 // bareNumber strips a WhatsApp jid suffix ("@c.us", "@s.whatsapp.net") to the

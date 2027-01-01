@@ -46,3 +46,9 @@ func ReadFile(path string) ([]byte, error) {
 	})
 	return data, err
 }
+
+// Remove is os.Remove for a file that another program may have open at the moment, such as
+// a scanner that looks at every new file. On Windows it waits until that lets go.
+func Remove(path string) error {
+	return whileBusy(func() error { return os.Remove(path) })
+}

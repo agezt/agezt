@@ -1331,7 +1331,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// The shared inbound handler, built ONCE for every factory-migrated channel
 	// (Phase 2.1): channelwire factories receive it through Deps.Handler.
 	relay := newApprovalRelay(k, stderr)
-	chanHandler := relay.handle(makeChannelHandler(k))
+	turns := newTurns(k.LifecycleService().Suspending)
+	chanHandler := turns.leftOver(relay.handle(turns.untilStopped(makeChannelHandler(k))))
+	relay.parked, cutOff.turns = turns.letGo, turns
+	channel.SweepWaiting(waitingDir(baseDir), forgottenMessage)
 	cutOff.follow = relay.follow
 	relay.files = inboundFiles(workspaceRoot(baseDir))
 
@@ -1354,7 +1357,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		if label == "" {
 			label = m.Kind
 		}
-		startInstances(ctx, k.Bus(), stdout, details, stderr, m.Kind, label, m.DisabledHint, insts)
+		startInstances(channel.WithWaiting(ctx, waitingDir(baseDir), turns.gate), k.Bus(), stdout, details, stderr, m.Kind, label, m.DisabledHint, insts)
 		allInsts = append(allInsts, insts)
 	}
 	if err := relay.start(ctx, k.Bus()); err != nil {
@@ -1884,6 +1887,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		go srv.CloseWorkboardRun(l.corr, l.id, "", "", errStopped)
 	}
 	fmt.Fprintf(details, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
+	close(turns.resumed)
 	if tenantReg != nil {
 		go openInterruptedTenants(ctx, tenantReg, stderr)
 	}

@@ -75,7 +75,7 @@ func (c *Channel) Name() string { return c.kind() }
 // Start connects, registers, joins, and runs the read loop, reconnecting with
 // backoff until ctx is cancelled.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	backoff := time.Second
 	for {
 		if ctx.Err() != nil {
@@ -196,9 +196,24 @@ func (c *Channel) handleLine(ctx context.Context, line string) {
 			c.writeLine("JOIN " + ch)
 		}
 	case "PRIVMSG":
-		target, _, _ := splitPrivmsg(params)
 		// Not Wait: in a public room anyone could then hold up the PING replies.
-		c.work.Do(ctx, channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: target + " " + nickOf(prefix), Known: c.cfg.Allowlist.Allows(replyTarget(target, nickOf(prefix))), Run: func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) }})
+		c.work.Do(ctx, c.job(privmsg{prefix, params}))
+	}
+}
+
+// privmsg is a message as it came in.
+type privmsg struct{ Prefix, Params string }
+
+// job is the work on one message.
+func (c *Channel) job(m privmsg) channel.Job {
+	target, _, _ := splitPrivmsg(m.Params)
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       target + " " + nickOf(m.Prefix),
+		Known:     c.cfg.Allowlist.Allows(replyTarget(target, nickOf(m.Prefix))),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.handlePrivmsg(ctx, m.Prefix, m.Params) },
 	}
 }
 

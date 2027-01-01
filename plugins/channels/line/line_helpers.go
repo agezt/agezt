@@ -165,14 +165,14 @@ func parseWebhook(w lineWebhook) []inbound {
 			from = e.Source.GroupID
 		}
 		group := cmp.Or(e.Source.GroupID, e.Source.RoomID)
-		in := inbound{userID: from, group: group, replyToken: e.ReplyToken, id: e.Message.ID}
+		in := inbound{UserID: from, Group: group, ReplyToken: e.ReplyToken, ID: e.Message.ID}
 		switch e.Message.Type {
 		case "text":
-			in.text = e.Message.Text
+			in.Text = e.Message.Text
 		case "image":
-			in.mediaType = "image"
+			in.MediaType = "image"
 		case "audio":
-			in.mediaType = "audio"
+			in.MediaType = "audio"
 		default:
 			continue
 		}

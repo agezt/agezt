@@ -84,6 +84,9 @@ func (s *Service) Store() *Store { return s.store }
 // it returns the ctx unchanged with owns=false. Whoever receives owns=true
 // must call Finalize when the run terminates.
 func (s *Service) Claim(ctx context.Context, corr, intent, kind string, assureBudget int) (context.Context, bool) {
+	if started, ok := ctx.Value(ctxKeyOnStart).(func()); ok {
+		defer started()
+	}
 	if !s.active(ctx) {
 		return ctx, false
 	}

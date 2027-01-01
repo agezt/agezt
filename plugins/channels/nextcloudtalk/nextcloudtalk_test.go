@@ -60,7 +60,7 @@ func TestVerify(t *testing.T) {
 func TestParseActivity(t *testing.T) {
 	body := `{"type":"Create","actor":{"id":"users/alice"},"object":{"id":"msg-1","content":"{\"message\":\"hello bot\"}"},"target":{"id":"tok123"}}`
 	m, ok := parseActivity(decodeNextcloudTalk(t, body))
-	if !ok || m.token != "tok123" || m.sender != "users/alice" || m.text != "hello bot" || m.id != "msg-1" {
+	if !ok || m.Token != "tok123" || m.Sender != "users/alice" || m.Text != "hello bot" || m.ID != "msg-1" {
 		t.Fatalf("parse = %+v ok=%v", m, ok)
 	}
 	// Non-Create events (reactions, joins) are dropped.
@@ -69,7 +69,7 @@ func TestParseActivity(t *testing.T) {
 	}
 	// Plain (non-JSON) content falls back to the raw string.
 	m2, ok := parseActivity(decodeNextcloudTalk(t, `{"type":"Create","object":{"content":"raw text"},"target":{"id":"t"}}`))
-	if !ok || m2.text != "raw text" {
+	if !ok || m2.Text != "raw text" {
 		t.Fatalf("raw content = %+v", m2)
 	}
 }
@@ -136,19 +136,19 @@ func TestDispatchAllowlistAndReply(t *testing.T) {
 	})
 
 	// Allowlisted conversation → handler runs, reply posted.
-	c.dispatch(context.Background(), inbound{token: "tokOK", sender: "users/a", text: "ping", id: "m1"})
+	c.dispatch(context.Background(), inbound{Token: "tokOK", Sender: "users/a", Text: "ping", ID: "m1"})
 	if replied != "echo: ping" {
 		t.Fatalf("reply = %q", replied)
 	}
 	// Non-allowlisted conversation → no reply.
 	replied = ""
-	c.dispatch(context.Background(), inbound{token: "tokNO", sender: "users/a", text: "ping", id: "m2"})
+	c.dispatch(context.Background(), inbound{Token: "tokNO", Sender: "users/a", Text: "ping", ID: "m2"})
 	if replied != "" {
 		t.Fatalf("non-allowlisted should not reply, got %q", replied)
 	}
 	// Duplicate id → skipped.
 	replied = ""
-	c.dispatch(context.Background(), inbound{token: "tokOK", sender: "users/a", text: "again", id: "m1"})
+	c.dispatch(context.Background(), inbound{Token: "tokOK", Sender: "users/a", Text: "again", ID: "m1"})
 	if replied != "" {
 		t.Fatalf("duplicate id should be skipped, got %q", replied)
 	}

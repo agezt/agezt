@@ -97,7 +97,7 @@ func (c *Channel) Name() string { return c.cfg.Kind }
 // Start serves the inbound webhook when an Addr is set; otherwise blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -132,10 +132,10 @@ func (c *Channel) Handler() http.Handler {
 
 // inbound is one normalized inbound message.
 type inbound struct {
-	sender string // allowlist key (username / email / display name)
-	target string // reply target (channel name / space); blank = the webhook's default
-	text   string
-	id     string // dedup key
+	Sender string // allowlist key (username / email / display name)
+	Target string // reply target (channel name / space); blank = the webhook's default
+	Text   string
+	ID     string // dedup key
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +160,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		// never times the inbound webhook out.
 		taken := true
 		if m, ok := parseMattermost(body); ok {
-			taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.target + " " + m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+			taken = c.work.Do(r.Context(), c.job(m))
 		}
 		channel.Acknowledge(w, taken)
 		return
@@ -184,7 +184,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// times the inbound webhook out.
 	taken := true
 	if m, ok := parseGoogleChat(b); ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.target + " " + m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
@@ -212,19 +212,31 @@ func (c *Channel) verify(r *http.Request, body []byte) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(c.cfg.Token)) == 1
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.Target + " " + m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || strings.TrimSpace(m.text) == "" {
+	if m.Sender == "" || strings.TrimSpace(m.Text) == "" {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  c.cfg.Kind,
-		ChannelID:    cmp.Or(m.target, m.sender), // a fixed target still needs a name to be one conversation
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    cmp.Or(m.Target, m.Sender), // a fixed target still needs a name to be one conversation
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
@@ -242,7 +254,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.target, Text: reply, Priority: channel.PriorityNotify})
+		return c.Send(ctx, channel.Outbound{ChannelID: m.Target, Text: reply, Priority: channel.PriorityNotify})
 	})
 }
 

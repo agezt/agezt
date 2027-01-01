@@ -33,7 +33,7 @@ func decodeZalo(t *testing.T, raw string) zaloWebhook {
 func TestParseEvent(t *testing.T) {
 	e := decodeZalo(t, `{"event_name":"user_send_text","sender":{"id":"U1"},"message":{"msg_id":"M1","text":"hi"},"timestamp":"1700"}`)
 	m, ts, ok := parseEvent(e)
-	if !ok || m.sender != "U1" || m.text != "hi" || m.id != "M1" || ts != "1700" {
+	if !ok || m.Sender != "U1" || m.Text != "hi" || m.ID != "M1" || ts != "1700" {
 		t.Fatalf("parseEvent = %+v ts=%q ok=%v", m, ts, ok)
 	}
 	// non-text events dropped.
@@ -102,9 +102,9 @@ func TestDispatchAllowlist(t *testing.T) {
 		},
 		HTTPClient: srv.Client(),
 	})
-	c.dispatch(context.Background(), inbound{sender: "U1", text: "ping", id: "M1"})
-	c.dispatch(context.Background(), inbound{sender: "U1", text: "ping", id: "M1"}) // dedup
-	c.dispatch(context.Background(), inbound{sender: "U2", text: "ping", id: "M2"}) // not allowed
+	c.dispatch(context.Background(), inbound{Sender: "U1", Text: "ping", ID: "M1"})
+	c.dispatch(context.Background(), inbound{Sender: "U1", Text: "ping", ID: "M1"}) // dedup
+	c.dispatch(context.Background(), inbound{Sender: "U2", Text: "ping", ID: "M2"}) // not allowed
 	if hits != 1 {
 		t.Fatalf("expected 1 send, got %d", hits)
 	}

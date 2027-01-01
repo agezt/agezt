@@ -115,8 +115,8 @@ func TestPrivateWordsStayOutOfAGroup(t *testing.T) {
 		Handler: func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 			return channel.Reply{Text: "re " + m.Text}, nil
 		}})
-	c.dispatch(context.Background(), inbound{userID: "U1", text: "my secret", id: "1"})
-	c.dispatch(context.Background(), inbound{userID: "U1", group: "G1", text: "hello all", id: "2"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Text: "my secret", ID: "1"})
+	c.dispatch(context.Background(), inbound{UserID: "U1", Group: "G1", Text: "hello all", ID: "2"})
 	if !strings.Contains(last, "/push") || !strings.Contains(last, `"to":"G1"`) {
 		t.Errorf("the group's answer went out as %q", last)
 	}

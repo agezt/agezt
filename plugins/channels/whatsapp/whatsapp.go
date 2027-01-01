@@ -131,7 +131,7 @@ func (c *Channel) Handler() http.Handler {
 // Start implements channel.Channel: serve the inbound endpoint on cfg.Addr until
 // ctx is cancelled. Empty Addr → outbound-only (blocks until ctx is done).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -191,7 +191,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// text message. The dedup guard makes a retried delivery a no-op.
 	taken := true
 	for _, msg := range wh.messages() {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: msg.from, Known: c.allow.Allows(msg.from), Text: msg.text, Run: func(ctx context.Context) { c.dispatch(ctx, msg) }}) && taken
+		taken = c.work.Do(r.Context(), c.job(msg)) && taken
 	}
 	channel.Acknowledge(w, taken)
 }
@@ -209,35 +209,48 @@ func (c *Channel) handleVerify(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "verification failed", http.StatusForbidden)
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inboundMsg) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   c.Name(),
+		Key:       m.From,
+		Known:     c.allow.Allows(m.From),
+		Text:      m.Text,
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 // dispatch runs one inbound text message through the allowlist + handler and sends
 // the reply back via the Graph API.
 func (c *Channel) dispatch(ctx context.Context, m inboundMsg) {
-	if m.from == "" || (strings.TrimSpace(m.text) == "" && m.audioID == "" && m.imageID == "") {
+	if m.From == "" || (strings.TrimSpace(m.Text) == "" && m.AudioID == "" && m.ImageID == "") {
 		return
 	}
-	allowed := c.allow.Allows(m.from)
-	if allowed && m.id != "" && c.dedup.seenBefore(m.id) {
+	allowed := c.allow.Allows(m.From)
+	if allowed && m.ID != "" && c.dedup.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind: "whatsapp",
-		ChannelID:   m.from,
-		Sender:      m.from,
-		Text:        m.text,
+		ChannelID:   m.From,
+		Sender:      m.From,
+		Text:        m.Text,
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound voice note: fetch the audio as a data: URL so the daemon can
 	// transcribe it (auto-STT). Only for allowlisted senders — never dereference
 	// a media id from an unauthorized sender.
-	if allowed && m.audioID != "" {
-		if du, err := c.fetchMediaDataURL(ctx, m.audioID); err == nil && du != "" {
+	if allowed && m.AudioID != "" {
+		if du, err := c.fetchMediaDataURL(ctx, m.AudioID); err == nil && du != "" {
 			msg.Audio = []string{du}
 		}
 	}
 	// Inbound image: fetch as a data: URL so a vision model can see it
 	// (allowlisted senders only — never dereference an unauthorized media id).
-	if allowed && m.imageID != "" {
-		if du, err := c.fetchMediaDataURL(ctx, m.imageID); err == nil && du != "" {
+	if allowed && m.ImageID != "" {
+		if du, err := c.fetchMediaDataURL(ctx, m.ImageID); err == nil && du != "" {
 			msg.Images = []string{du}
 		}
 	}
@@ -254,6 +267,6 @@ func (c *Channel) dispatch(ctx context.Context, m inboundMsg) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.send(ctx, channel.Outbound{ChannelID: m.from, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+		return c.send(ctx, channel.Outbound{ChannelID: m.From, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
 	})
 }

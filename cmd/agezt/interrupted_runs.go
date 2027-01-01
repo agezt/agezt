@@ -36,6 +36,7 @@ type interruptedRuns struct {
 	onScheduled func(ctx context.Context, id, answer string)
 	brief       func(ctx context.Context, standingID, answer string)
 	follow      func(corr string, chat toolapi.Conversation) (stopped func() bool) // lets /stop reach the run
+	turns       *turns                                                             // the messages that wait behind a run; may be nil
 	settleTask  func(corr, taskID, intent, answer string, err error)
 }
 

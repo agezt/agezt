@@ -53,17 +53,17 @@ func TestFeishuToken(t *testing.T) {
 func TestParseEvent(t *testing.T) {
 	body := `{"header":{"token":"t1","event_id":"E1","event_type":"im.message.receive_v1"},"event":{"sender":{"sender_id":{"open_id":"ou_1"}},"message":{"message_id":"m1","chat_id":"oc_1","message_type":"text","content":"{\"text\":\"hi\"}"}}}`
 	m, tok, ok := parseEvent(decodeFeishu(t, body))
-	if !ok || tok != "t1" || m.sender != "ou_1" || m.chatID != "oc_1" || m.text != "hi" || m.id != "m1" {
+	if !ok || tok != "t1" || m.Sender != "ou_1" || m.ChatID != "oc_1" || m.Text != "hi" || m.ID != "m1" {
 		t.Fatalf("parseEvent = %+v tok=%q ok=%v", m, tok, ok)
 	}
 	// image message is kept with its image_key + media type so the resource can be fetched.
 	im, _, ok := parseEvent(decodeFeishu(t, `{"header":{"event_type":"im.message.receive_v1"},"event":{"message":{"message_id":"m2","message_type":"image","content":"{\"image_key\":\"img_k1\"}"}}}`))
-	if !ok || im.mediaType != "image" || im.fileKey != "img_k1" || im.messageID != "m2" {
+	if !ok || im.MediaType != "image" || im.FileKey != "img_k1" || im.MessageID != "m2" {
 		t.Fatalf("image parseEvent = %+v ok=%v", im, ok)
 	}
 	// audio message keeps its file_key under the audio media type.
 	au, _, ok := parseEvent(decodeFeishu(t, `{"header":{"event_type":"im.message.receive_v1"},"event":{"message":{"message_id":"m3","message_type":"audio","content":"{\"file_key\":\"file_k1\"}"}}}`))
-	if !ok || au.mediaType != "audio" || au.fileKey != "file_k1" {
+	if !ok || au.MediaType != "audio" || au.FileKey != "file_k1" {
 		t.Fatalf("audio parseEvent = %+v ok=%v", au, ok)
 	}
 	// genuinely unsupported message types are still dropped.

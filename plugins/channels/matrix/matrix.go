@@ -132,7 +132,7 @@ const firstPause = 2 * time.Second
 // long-poll /sync until ctx is cancelled. Per-iteration errors back off briefly
 // and retry; ctx cancellation ends the loop cleanly.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	pause := firstPause
 	wait := func() { // after a failure, longer each time
 		select {
@@ -175,12 +175,31 @@ func (c *Channel) Start(ctx context.Context) error {
 				if !c.dispatchable(ev) {
 					continue
 				}
-				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID) || c.mayAnswer(ev), Text: textOf(ev), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
+				c.work.Wait(ctx, c.job(written{roomID, ev}))
 			}
 		}
 		if batch.NextBatch != "" {
 			c.since = batch.NextBatch
 		}
+	}
+}
+
+// written is a message and the room it was written in.
+type written struct {
+	Room  string
+	Event roomEvent
+}
+
+// job is the work on one message.
+func (c *Channel) job(m written) channel.Job {
+	return channel.Job{
+		Publisher: c.bus,
+		Channel:   "matrix",
+		Key:       m.Room + " " + m.Event.Sender,
+		Known:     c.allow.Allows(m.Room) || c.mayAnswer(m.Event),
+		Text:      textOf(m.Event),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.handleInbound(ctx, m.Room, m.Event) },
 	}
 }
 

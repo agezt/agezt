@@ -100,7 +100,7 @@ func (c *Channel) Name() string { return "imessage" }
 // Start serves the inbound webhook when an Addr is set; otherwise it blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -135,18 +135,18 @@ func (c *Channel) Handler() http.Handler {
 
 // inbound is one normalized inbound message extracted from a BlueBubbles webhook.
 type inbound struct {
-	chatGUID    string // reply target (chats[0].guid)
-	sender      string // handle address, for the allowlist
-	text        string
-	id          string // message guid for dedup
-	attachments []imAttachment
+	ChatGUID    string // reply target (chats[0].guid)
+	Sender      string // handle address, for the allowlist
+	Text        string
+	ID          string // message guid for dedup
+	Attachments []imAttachment
 }
 
 // imAttachment is one inbound BlueBubbles attachment (downloaded by guid).
 type imAttachment struct {
-	guid string
-	mime string
-	name string
+	GUID string
+	Mime string
+	Name string
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +179,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// Acknowledge promptly; process after (the server may retry on non-2xx).
 	taken := true
 	if m, ok := parseWebhook(wh); ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.chatGUID + " " + m.sender, Known: c.cfg.Allowlist.Allows(cmp.Or(m.sender, m.chatGUID)), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
@@ -195,40 +195,52 @@ func (c *Channel) verify(got string) bool {
 	return subtle.ConstantTimeCompare([]byte(got), []byte(c.cfg.Secret)) == 1
 }
 
-func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	target := m.chatGUID
-	if target == "" {
-		target = m.sender
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.ChatGUID + " " + m.Sender,
+		Known:     c.cfg.Allowlist.Allows(cmp.Or(m.Sender, m.ChatGUID)),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
 	}
-	if target == "" || (strings.TrimSpace(m.text) == "" && len(m.attachments) == 0) {
+}
+
+func (c *Channel) dispatch(ctx context.Context, m inbound) {
+	target := m.ChatGUID
+	if target == "" {
+		target = m.Sender
+	}
+	if target == "" || (strings.TrimSpace(m.Text) == "" && len(m.Attachments) == 0) {
 		return
 	}
-	key := m.sender
+	key := m.Sender
 	if key == "" {
 		key = target
 	}
 	allowed := c.cfg.Allowlist.Allows(key)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "imessage",
 		ChannelID:    target,
 		Sender:       key,
-		Text:         m.text,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound attachments: download image/audio (allowlisted senders only) so a
 	// voice clip is transcribed and an image reaches a vision model.
 	if allowed {
-		for _, a := range m.attachments {
+		for _, a := range m.Attachments {
 			du := c.fetchAttachmentData(ctx, a)
 			switch {
 			case du == "":
-			case strings.HasPrefix(a.mime, "audio/"):
+			case strings.HasPrefix(a.Mime, "audio/"):
 				msg.Audio = append(msg.Audio, du)
-			case strings.HasPrefix(a.mime, "image/"):
+			case strings.HasPrefix(a.Mime, "image/"):
 				msg.Images = append(msg.Images, du)
 			}
 		}

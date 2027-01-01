@@ -100,7 +100,7 @@ func (c *Channel) Name() string { return "feishu" }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
-	defer c.work.Start(ctx)()
+	defer channel.StartWork(ctx, &c.work, c.job)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -134,13 +134,13 @@ func (c *Channel) Handler() http.Handler {
 }
 
 type inbound struct {
-	sender    string // open_id, the allowlist key
-	chatID    string // reply target
-	text      string
-	id        string // event/message id for dedup
-	messageID string // message_id, for the resources endpoint
-	fileKey   string // image_key / file_key of an inbound media message
-	mediaType string // "image" | "audio"
+	Sender    string // open_id, the allowlist key
+	ChatID    string // reply target
+	Text      string
+	ID        string // event/message id for dedup
+	MessageID string // message_id, for the resources endpoint
+	FileKey   string // image_key / file_key of an inbound media message
+	MediaType string // "image" | "audio"
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +188,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	m, _, ok := parseEvent(wh)
 	taken := true
 	if ok {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.chatID + " " + m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+		taken = c.work.Do(r.Context(), c.job(m))
 	}
 	channel.Acknowledge(w, taken)
 }
@@ -204,27 +204,39 @@ func (c *Channel) validToken(tok string) bool {
 	return subtle.ConstantTimeCompare([]byte(tok), []byte(c.cfg.VerifyToken)) == 1
 }
 
+// job is the work on one message.
+func (c *Channel) job(m inbound) channel.Job {
+	return channel.Job{
+		Publisher: c.cfg.Bus,
+		Channel:   c.Name(),
+		Key:       m.ChatID + " " + m.Sender,
+		Known:     c.cfg.Allowlist.Allows(m.Sender),
+		Message:   m,
+		Run:       func(ctx context.Context) { c.dispatch(ctx, m) },
+	}
+}
+
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
-	if m.sender == "" || (strings.TrimSpace(m.text) == "" && m.fileKey == "") {
+	if m.Sender == "" || (strings.TrimSpace(m.Text) == "" && m.FileKey == "") {
 		return
 	}
-	allowed := c.cfg.Allowlist.Allows(m.sender)
-	if allowed && m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.Sender)
+	if allowed && m.ID != "" && c.seenBefore(m.ID) {
 		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "feishu",
-		ChannelID:    m.chatID,
-		Sender:       m.sender,
-		Text:         m.text,
+		ChannelID:    m.ChatID,
+		Sender:       m.Sender,
+		Text:         m.Text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
 	// Inbound media: fetch the message resource (allowlisted senders only) so an
 	// image reaches a vision model and a voice clip is transcribed.
-	if allowed && m.fileKey != "" {
-		if du := c.fetchResource(ctx, m.messageID, m.fileKey, m.mediaType); du != "" {
-			if m.mediaType == "audio" {
+	if allowed && m.FileKey != "" {
+		if du := c.fetchResource(ctx, m.MessageID, m.FileKey, m.MediaType); du != "" {
+			if m.MediaType == "audio" {
 				msg.Audio = []string{du}
 			} else {
 				msg.Images = []string{du}
@@ -245,7 +257,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.chatID, Text: reply, Priority: channel.PriorityNotify})
+		return c.Send(ctx, channel.Outbound{ChannelID: m.ChatID, Text: reply, Priority: channel.PriorityNotify})
 	})
 }
 

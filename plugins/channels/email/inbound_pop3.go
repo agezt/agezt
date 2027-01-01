@@ -252,12 +252,12 @@ func parseMail(raw []byte) (inboundMail, bool) {
 	}
 	body := extractText(textproto.MIMEHeader(m.Header), io.LimitReader(m.Body, maxInboxBytes))
 	return inboundMail{
-		from:      strings.TrimSpace(from),
-		subject:   strings.TrimSpace(subject),
-		body:      strings.TrimSpace(body),
-		messageID: strings.TrimSpace(m.Header.Get("Message-Id")),
-		automatic: isAutomatic(m.Header.Get("Auto-Submitted")),
-		raw:       raw,
+		From:      strings.TrimSpace(from),
+		Subject:   strings.TrimSpace(subject),
+		Body:      strings.TrimSpace(body),
+		MessageID: strings.TrimSpace(m.Header.Get("Message-Id")),
+		Automatic: isAutomatic(m.Header.Get("Auto-Submitted")),
+		Raw:       raw,
 	}, true
 }
 

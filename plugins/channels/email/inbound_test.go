@@ -19,15 +19,15 @@ func TestParseMail(t *testing.T) {
 	// Plain text.
 	plain := "From: Alice <alice@example.com>\r\nSubject: hi there\r\nMessage-Id: <1@x>\r\n\r\nhello body\r\n"
 	m, ok := parseMail([]byte(plain))
-	if !ok || m.from != "alice@example.com" || m.subject != "hi there" || m.body != "hello body" || m.messageID != "<1@x>" {
+	if !ok || m.From != "alice@example.com" || m.Subject != "hi there" || m.Body != "hello body" || m.MessageID != "<1@x>" {
 		t.Fatalf("plain = %+v ok=%v", m, ok)
 	}
 
 	// Quoted-printable single part.
 	qp := "From: b@x.com\r\nSubject: q\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nhi=20there=3D\r\n"
 	m, ok = parseMail([]byte(qp))
-	if !ok || !strings.Contains(m.body, "hi there=") {
-		t.Fatalf("qp body = %q", m.body)
+	if !ok || !strings.Contains(m.Body, "hi there=") {
+		t.Fatalf("qp body = %q", m.Body)
 	}
 
 	// Multipart/alternative → first text/plain part.
@@ -35,8 +35,8 @@ func TestParseMail(t *testing.T) {
 		"--BB\r\nContent-Type: text/plain\r\n\r\nplain part\r\n" +
 		"--BB\r\nContent-Type: text/html\r\n\r\n<p>html part</p>\r\n--BB--\r\n"
 	m, ok = parseMail([]byte(mp))
-	if !ok || m.body != "plain part" {
-		t.Fatalf("multipart body = %q", m.body)
+	if !ok || m.Body != "plain part" {
+		t.Fatalf("multipart body = %q", m.Body)
 	}
 }
 
@@ -122,7 +122,7 @@ func TestPOP3InboundDispatchesAndReplies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pollPOP3: %v", err)
 	}
-	if len(mails) != 1 || mails[0].from != "boss@example.com" {
+	if len(mails) != 1 || mails[0].From != "boss@example.com" {
 		t.Fatalf("mails = %+v", mails)
 	}
 	c.dispatchInbound(context.Background(), mails[0])

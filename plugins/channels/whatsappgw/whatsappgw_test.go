@@ -30,7 +30,7 @@ func decodeGW(t *testing.T, body string) whatsappgwBody {
 func TestParseWAHA(t *testing.T) {
 	body := `{"event":"message","session":"default","payload":{"from":"12345@c.us","body":"hi there","id":"AAA","fromMe":false}}`
 	msgs := parseWAHA(decodeGW(t, body))
-	if len(msgs) != 1 || msgs[0].from != "12345" || msgs[0].text != "hi there" || msgs[0].id != "AAA" {
+	if len(msgs) != 1 || msgs[0].From != "12345" || msgs[0].Text != "hi there" || msgs[0].ID != "AAA" {
 		t.Fatalf("parseWAHA = %+v", msgs)
 	}
 	// fromMe is ignored (our own echoes).
@@ -42,12 +42,12 @@ func TestParseWAHA(t *testing.T) {
 func TestParseEvolution(t *testing.T) {
 	body := `{"event":"messages.upsert","data":{"key":{"remoteJid":"9876@s.whatsapp.net","id":"B1","fromMe":false},"message":{"conversation":"hello"}}}`
 	msgs := parseEvolution(decodeGW(t, body))
-	if len(msgs) != 1 || msgs[0].from != "9876" || msgs[0].text != "hello" {
+	if len(msgs) != 1 || msgs[0].From != "9876" || msgs[0].Text != "hello" {
 		t.Fatalf("parseEvolution = %+v", msgs)
 	}
 	// extendedTextMessage fallback.
 	ext := `{"event":"messages.upsert","data":{"key":{"remoteJid":"5@s.whatsapp.net","fromMe":false},"message":{"extendedTextMessage":{"text":"quoted reply"}}}}`
-	if got := parseEvolution(decodeGW(t, ext)); len(got) != 1 || got[0].text != "quoted reply" {
+	if got := parseEvolution(decodeGW(t, ext)); len(got) != 1 || got[0].Text != "quoted reply" {
 		t.Fatalf("extendedText = %+v", got)
 	}
 }
@@ -111,18 +111,18 @@ func TestInboundDispatchAllowlist(t *testing.T) {
 		},
 	})
 	// Not allowlisted → handler must not run.
-	ch.dispatch(context.Background(), inbound{from: "999", text: "hi", id: "x"})
+	ch.dispatch(context.Background(), inbound{From: "999", Text: "hi", ID: "x"})
 	if ran {
 		t.Fatal("handler ran for non-allowlisted sender")
 	}
 	// Allowlisted → handler runs.
-	ch.dispatch(context.Background(), inbound{from: "12345", text: "ping", id: "y"})
+	ch.dispatch(context.Background(), inbound{From: "12345", Text: "ping", ID: "y"})
 	if !ran {
 		t.Fatal("handler did not run for allowlisted sender")
 	}
 	// Dedup: same id is a no-op.
 	ran = false
-	ch.dispatch(context.Background(), inbound{from: "12345", text: "ping", id: "y"})
+	ch.dispatch(context.Background(), inbound{From: "12345", Text: "ping", ID: "y"})
 	if ran {
 		t.Fatal("duplicate message id should be skipped")
 	}

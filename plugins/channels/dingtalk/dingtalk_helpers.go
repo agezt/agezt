@@ -169,10 +169,10 @@ func parseInbound(d dingtalkBody) (inbound, bool) {
 		group = d.ConversationID
 	}
 	return inbound{
-		group:    group,
-		sender:   sender,
-		text:     strings.TrimSpace(d.Text.Content),
-		id:       d.MsgID,
-		replyURL: d.SessionWebhook,
+		Group:    group,
+		Sender:   sender,
+		Text:     strings.TrimSpace(d.Text.Content),
+		ID:       d.MsgID,
+		ReplyURL: d.SessionWebhook,
 	}, true
 }

@@ -75,6 +75,8 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 		if private {
 			hctx = runctx.WithAnswerWanted(hctx)
 		}
+		// From here on the run has a ticket, and that outlives a restart.
+		hctx = resume.WithOnStart(hctx, func() { channel.HandedOver(hctx) })
 		text, rerr := k.RunnerService().RunWith(hctx, corr, intent)
 		if private && rerr == nil && strings.TrimSpace(text) == "" {
 			text = "I am done, but the model gave no answer in words."

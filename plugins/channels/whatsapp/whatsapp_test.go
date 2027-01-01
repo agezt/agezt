@@ -230,10 +230,10 @@ func TestMessages_ParsesTextAndVoice(t *testing.T) {
 	if len(msgs) != 2 {
 		t.Fatalf("want 2 messages, got %d", len(msgs))
 	}
-	if msgs[0].text != "hello" || msgs[0].audioID != "" {
+	if msgs[0].Text != "hello" || msgs[0].AudioID != "" {
 		t.Fatalf("text msg = %+v", msgs[0])
 	}
-	if msgs[1].audioID != "media-abc" || msgs[1].text != "" {
+	if msgs[1].AudioID != "media-abc" || msgs[1].Text != "" {
 		t.Fatalf("voice msg = %+v", msgs[1])
 	}
 }
