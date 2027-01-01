@@ -150,6 +150,29 @@ func TestCancelRun_OnlyMatching(t *testing.T) {
 	}
 }
 
+// A cancel must be known as one before the run ends: during a shutdown the run would
+// otherwise be kept for the next start.
+func TestCancelRunTellsBeforeItCancels(t *testing.T) {
+	m, reg, _ := newFixture()
+	ctx, c := context.WithCancel(context.Background())
+	reg.Lock()
+	reg.Register("a", c)
+	reg.Unlock()
+	var told []string
+	m.OnCancel(func(corr string) {
+		if ctx.Err() != nil {
+			t.Error("the run was cancelled first")
+		}
+		told = append(told, corr)
+	})
+	if m.CancelRun("other") || !m.CancelRun("a") || ctx.Err() == nil {
+		t.Fatal("the wrong run was cancelled")
+	}
+	if len(told) != 1 || told[0] != "a" {
+		t.Errorf("told of %v", told)
+	}
+}
+
 func TestDrainAndHalt_NoTimeout(t *testing.T) {
 	m, reg, host := newFixture()
 	ctx, cancel := context.WithCancel(context.Background())

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { isAlert } from "@/lib/alerts";
 import { groupAlerts, loadSeen, mergeEvents, saveSeen, unseen, type AlertGroup } from "@/lib/alertfeed";
 
@@ -40,6 +41,7 @@ export function useAlertFeed(name: (slug: string) => string): AlertFeed {
       .finally(() => setLoading(false));
   }, []);
   useEffect(reload, [reload]);
+  useCaughtUp(reload);
   useEffect(
     () => subscribe((e) => {
       if (isAlert(e)) setEvents((have) => mergeEvents([e], have));

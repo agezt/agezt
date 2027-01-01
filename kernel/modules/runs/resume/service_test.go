@@ -175,6 +175,62 @@ func TestTheKeepDeleteRuleIsTheModulesRule(t *testing.T) {
 	}
 }
 
+// The suspend at a stop goes through a list it made before. A ticket that is deleted
+// meanwhile stays deleted.
+func TestTheSuspendBringsNoTicketBack(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "resume"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, corr := range []string{"cancelled", "goes on"} {
+		if err := store.Put(&Ticket{Corr: corr, Intent: "task", Kind: KindRun}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete("cancelled"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Snapshot("goes on", nil, 3); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.markSuspended(listed); n != 1 || err != nil {
+		t.Fatalf("suspended %d, %v", n, err)
+	}
+	if _, ok, _ := store.Get("cancelled"); ok {
+		t.Error("the deleted ticket is back")
+	}
+	if got, ok, _ := store.Get("goes on"); !ok || got.Status != StatusSuspended || got.Iter != 3 {
+		t.Errorf("the other one lost its last step: %+v", got)
+	}
+}
+
+// Somebody stops a run while AGEZT is going down: it must not start again.
+func TestACancelDuringAShutdownLeavesNoTicket(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "resume"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(Dependencies{Store: store, Enabled: func() bool { return true }, Suspending: func() bool { return true }})
+	if err := store.Put(&Ticket{Corr: "c", Intent: "task", Kind: KindRun}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.SuspendAll(); n != 1 || err != nil {
+		t.Fatalf("suspended %d, %v", n, err)
+	}
+	svc.Forget("c")
+	svc.CheckpointFn("c")(1, nil) // the loop's last word does not bring it back
+	svc.Finalize("c", context.Canceled)
+	if _, ok, _ := store.Get("c"); ok {
+		t.Error("the ticket is still there")
+	}
+	(*Service)(nil).Forget("c")
+	New(Dependencies{}).Forget("c")
+}
+
 // TestTheCheckpointRefreshesTheSnapshot pins the per-iteration snapshot: the
 // closure copies the messages (the loop keeps appending after it returns) and
 // stores them with the iteration.

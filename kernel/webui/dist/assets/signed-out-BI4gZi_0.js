@@ -1,0 +1,1 @@
+var e=new EventTarget;function t(t,n){return e.addEventListener(t,n),()=>e.removeEventListener(t,n)}var n=()=>void e.dispatchEvent(new Event(`out`)),r=e=>t(`out`,e),i=()=>void e.dispatchEvent(new Event(`in`)),a=e=>t(`in`,e);export{n as i,r as n,i as r,a as t};

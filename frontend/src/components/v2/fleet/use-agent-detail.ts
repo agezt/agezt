@@ -26,6 +26,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getJSON, postAction, postJSON, type NativeWritePath, type WritePath } from "@/app/api";
 import { useEvents } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { useUI, type ConfirmOptions } from "@/components/feedback";
 import { useAgents } from "@/components/v2/observe/people";
 import {
@@ -203,6 +204,8 @@ export function useAgentDetail({
       off();
     };
   }, [slug, subscribe]);
+
+  useCaughtUp(() => setBump((b) => b + 1));
 
   const corrs = useMemo(() => agentCorrelations(runs, slug), [runs, slug]);
   const myMemory = useMemo(

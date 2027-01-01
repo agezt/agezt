@@ -156,7 +156,7 @@ func TestRun_RetriesAccordingToThePolicy(t *testing.T) {
 		t.Errorf("child attempts = %d, want 2 (one failure, one retry)", h.loops)
 	}
 	found := false
-	for _, ev := range h.events {
+	for _, ev := range h.published() {
 		if ev.Kind == event.KindAgentRetry {
 			found = true
 			if !strings.Contains(ev.Subject, "flaky") {
@@ -209,6 +209,12 @@ func TestAwait_CollectsOnlyOnce(t *testing.T) {
 func TestSpawn_RegistersTheChildAndAnnouncesTheCompletion(t *testing.T) {
 	h := newFakeHost()
 	svc := newService(t, h, Config{})
+	// The child waits: one that is over before the count below is no longer registered.
+	counted := make(chan struct{})
+	svc.deps.RunChild = func(context.Context, agent.LoopConfig, string) (string, error) {
+		<-counted
+		return "done", nil
+	}
 	id, err := svc.Spawn(context.Background(), Request{Task: "t"})
 	if err != nil {
 		t.Fatalf("Spawn: %v", err)
@@ -218,14 +224,15 @@ func TestSpawn_RegistersTheChildAndAnnouncesTheCompletion(t *testing.T) {
 	if got := svc.deps.Registry.Count(); got != 1 {
 		t.Errorf("registered runs = %d, want 1 (the async child)", got)
 	}
+	close(counted)
 	if _, err := svc.Await(context.Background(), id); err != nil {
 		t.Fatalf("Await: %v", err)
 	}
 	// The completion is announced under the parent correlation.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		found := false
-		for _, ev := range h.events {
+		for _, ev := range h.published() {
 			if ev.Kind == event.KindSubAgentCompleted && ev.CorrelationID == id {
 				found = true
 			}

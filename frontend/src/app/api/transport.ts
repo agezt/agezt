@@ -12,7 +12,7 @@
 // once and keeps it in memory only (never localStorage). Fetch calls send it as
 // Authorization (the main console bearer token never appears in a URL query
 // string after the VULN query-string-token fix). The EventSource URL for /events
-// uses a separate ephemeral SSE token fetched at startup from /api/sse-token,
+// uses a separate ephemeral SSE token fetched from /api/sse-token,
 // because EventSource cannot set custom headers.
 // Guard `location` so importing this module never throws under a node test
 // environment (pure-logic specs that transitively import it); in the browser
@@ -54,43 +54,16 @@ export function withToken(address: string): string {
   return url.href;
 }
 
-// SSE_TOKEN is the ephemeral SSE-only token for the /events EventSource URL.
-// Fetched once at module load from /api/sse-token (which requires the main
-// bearer token in the Authorization header). Initialized to a promise so the
-// EventsProvider can await it in its useEffect. Falls back to the main token
-// if the fetch fails (backward compatibility).
-let sseTokenPromise: Promise<string> | null = null;
-
-function getSSEToken(): Promise<string> {
-  if (!sseTokenPromise) {
-    sseTokenPromise = (async () => {
-      try {
-        const res = await fetch("/api/sse-token", { headers: authHeaders() });
-        if (!res.ok) throw new Error("/api/sse-token returned " + res.status);
-        // The console's SSE-token answer is declared in the contract
-        // (kernel/contract/consoleapi) and the browser's catalogue is generated
-        // from that declaration — so the body is the row, not a shape this
-        // file guesses.
-        const body = (await res.json()) as SSETokenRow;
-        if (!body.token) throw new Error("empty sse token");
-        return body.token;
-      } catch (err) {
-        // Fallback: use main console token. If that's also empty (no ?token=
-        // in URL — e.g. password login), the EventSource URL won't carry a
-        // token and the backend falls back to session-cookie auth.
-        sseTokenPromise = null; // allow retry (e.g. after login)
-        return TOKEN;
-      }
-    })();
-  }
-  return sseTokenPromise;
-}
-
-// eventsURLAsync returns a promise that resolves to the /events URL with the
-// ephemeral SSE token. The EventsProvider awaits this before opening the
-// EventSource connection.
-export function eventsURLAsync(): Promise<string> {
-  return getSSEToken().then((st) => "/events?st=" + encodeURIComponent(st));
+// eventsURLAsync asks for the key of the event stream and answers with the address to open.
+// The key is asked for at every opening and not kept: each start of AGEZT makes a new one.
+// It throws HTTPError 401 when this page is no longer let in, and something else when
+// AGEZT does not answer.
+export async function eventsURLAsync(): Promise<string> {
+  const path = "/api/sse-token";
+  const res = await fetch(path, { headers: authHeaders(), signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new HTTPError(res.status, path, await errMsg(res));
+  const { token } = (await res.json()) as SSETokenRow;
+  return "/events?st=" + encodeURIComponent(token || "");
 }
 
 export function authHeaders(headers?: HeadersInit): Headers {

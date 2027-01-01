@@ -65,17 +65,20 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 		err    error
 	}
 	resultCh := make(chan runResult, 1)
+	runCtx, cancelRun := context.WithCancel(ctx)
 	go func() {
-		answer, err := s.run(ctx, resolved)
+		defer cancelRun()
+		answer, err := s.run(runCtx, resolved)
 		resultCh <- runResult{answer, err}
 	}()
 
 	// Cancel-on-disconnect: when the operator's client goes away, cancel the
-	// run instead of letting it spend into a closed connection.
+	// run instead of letting it spend into a closed connection. That is no person's
+	// cancel: at a shutdown every client goes away, and the run is to go on after it.
 	if s.ports.CancelOnDisconnect && s.ports.Disconnect != nil {
 		go func(signal <-chan struct{}) {
 			<-signal
-			s.ports.Launcher().Cancel(corr)
+			cancelRun()
 		}(s.ports.Disconnect())
 	}
 

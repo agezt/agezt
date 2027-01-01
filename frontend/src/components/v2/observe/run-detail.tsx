@@ -7,6 +7,7 @@ import { ArrowLeft, Pause, Play, StepForward } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import type { ArtifactListResponseEntriesItem, RollbackCheckpointsResponseCheckpointsItem, RunsListResponseRunsItem } from "@/app/api/types.generated";
 import { useEvents, type AgentEvent } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { bytes, money } from "@/app/format";
 import { clip, fmtTime } from "@/app/utils";
 import { Face } from "@/components/Face";
@@ -89,6 +90,7 @@ function Run({ runId }: { runId: string }) {
       .catch((e: Error) => setError(e.message));
   }, [runId]);
   React.useEffect(load, [load]);
+  useCaughtUp(load);
 
   React.useEffect(
     () =>

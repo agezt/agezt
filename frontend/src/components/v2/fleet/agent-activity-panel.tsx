@@ -6,6 +6,7 @@ import { getJSON } from "@/app/api";
 import { cn, fmtDateTime, fmtWhen } from "@/app/utils";
 import { money } from "@/app/format";
 import { useEvents } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { ViewTabPanel, ViewTabs, type TabItem } from "@/components/ui/v2/tabs";
@@ -128,6 +129,7 @@ export function AgentActivityPanel({
       alive = false;
     };
   }, [slug, bump]);
+  useCaughtUp(() => setBump((b) => b + 1));
   const runCorrs = useMemo(() => agentRunCorrelations(runs), [runs]);
 
   // Live: any event attributable to this agent (direct actor, one of its run

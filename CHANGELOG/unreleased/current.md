@@ -4394,6 +4394,30 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **An open console survives a restart of AGEZT.** A restart makes a new link and
+  forgets every login, and a page that was open then showed "HTTP 401" everywhere,
+  for good and without a word about what to do. The page now opens its live
+  connection again by itself. When its key is no longer valid, the lock comes up over
+  the page, and what was written there is still there after the login. Without a
+  password it says that the new link is needed. Lists that only follow the live
+  connection (alerts, a run, an agent, approvals, the Overseer) are read again when it
+  is back, so nothing that happened meanwhile is missing.
+
+- **A fault on one page no longer takes the whole console away.** It left a white
+  window, for example when a page was opened for the first time after an update. The
+  page now says what happened, the menu stays, and after an update the console says
+  that it is the old one and offers to load the new one.
+
+- **The answer of a chat comes after a restart too.** When AGEZT stopped in the middle
+  of an answer, the work went on after the start, but the chat only said "context
+  canceled" and never got the answer. Messages that waited behind it were sent to nobody
+  and were lost. The chat now waits, shows the answer where it belongs, and then sends
+  what waited. Stop, pressed while AGEZT is away, stops the work when it is back.
+
+- A wrong console password is called that, not "HTTP 401".
+
+- The side bar shows the version that runs. It always said "Version unknown".
+
 - **Chat messages that wait are no longer lost at a restart.** Messages that came while the
   agent was still busy with an earlier one in the same chat were gone when AGEZT stopped,
   was updated or went down, although the service had been told that they had arrived. They

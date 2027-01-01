@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { clip } from "@/app/utils";
 import { autonomyEventMatches, type AutonomyItem } from "@/lib/autonomy";
 import {
@@ -140,6 +141,8 @@ export function IncidentPage({
       off();
     };
   }, [incidentId, subscribe]);
+
+  useCaughtUp(() => void load());
 
   const matchedItems = useMemo(
     () => (items || []).filter((row) => row.category === "doctor" && incidentMatches(incidentMetaFromAutonomy(row), incidentId)),

@@ -208,7 +208,11 @@ function Answer({
           );
         })}
 
-        {working && <Working label={toolRuns ? "Working" : "Thinking"} />}
+        {streaming && turn.away ? (
+          <Working label="Interrupted. The answer comes when the work goes on" />
+        ) : (
+          working && <Working label={toolRuns ? "Working" : "Thinking"} />
+        )}
 
         {turn.status === "error" && (
           <div className="space-y-inline pt-1">

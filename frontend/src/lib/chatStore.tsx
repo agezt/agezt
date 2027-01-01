@@ -18,6 +18,7 @@ import {
   saveStore,
   activeMessages,
   withActiveMessages,
+  withMessagesOf,
   activePersona,
   withActivePersona,
   activeConvModel,
@@ -38,6 +39,8 @@ import {
   type Msg,
   type Store,
 } from "@/lib/conversations";
+import { followRun, stopWhenBack, streamCut, wasCut } from "@/lib/chatFollow";
+import { RUN_EVENTS_LIMIT } from "@/lib/rundetail";
 import { addQueued, removeQueued as removeFromQueue, moveQueued, dequeueFront, type QueuedMsg } from "@/lib/queue";
 
 // genId: a unique conversation id (localhost is a secure context, so
@@ -163,6 +166,20 @@ export interface ChatEngine {
   sendQueuedNow: () => void;
 }
 
+/** What a turn says when its connection broke off before its run had an id to look for. */
+const LOST = "AGEZT could not be reached. Try again when it runs.";
+
+const eventsOf = async (corr: string, signal?: AbortSignal) =>
+  (await getJSON("/api/journal", { correlation_id: corr, limit: RUN_EVENTS_LIMIT }, { signal })).events || [];
+
+/** What Stop makes of a turn. While AGEZT is away the stop itself is still to come. */
+const stopped = (t: ChatTurn): ChatTurn => ({
+  ...t,
+  away: undefined,
+  status: "error",
+  error: t.away ? "Stopped. AGEZT is told as soon as it is back; keep this page open until then" : "stopped",
+});
+
 const ChatCtx = createContext<ChatEngine | null>(null);
 
 export function useChat(): ChatEngine {
@@ -220,22 +237,44 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  // Persist the store (skip while a turn is mid-stream — a half-folded turn would
-  // restore as "interrupted"; the settled store is saved on completion).
+  // Persist the store. While a turn streams it changes with every word, so then once a
+  // second: a page that is closed or loaded again keeps the question and what waits. The
+  // half turn comes back as "interrupted".
+  const unsaved = useRef<Store | null>(null);
+  const saving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveNow = useRef(() => {
+    clearTimeout(saving.current);
+    saving.current = undefined;
+    if (unsaved.current) saveStore(unsaved.current);
+    unsaved.current = null;
+  }).current;
   useEffect(() => {
-    if (busy) return;
-    saveStore(store);
-  }, [store, busy]);
+    unsaved.current = store;
+    if (!busy) saveNow();
+    else saving.current ??= setTimeout(saveNow, 1_000);
+  }, [store, busy, saveNow]);
+  useEffect(() => {
+    window.addEventListener("pagehide", saveNow);
+    return () => {
+      window.removeEventListener("pagehide", saveNow);
+      saveNow();
+    };
+  }, [saveNow]);
 
   // Auto-flush the queue (M962): when a run finishes (busy true → false) and the
   // active thread has queued messages, pop the front and send it. Gated on the
   // busy→idle transition (a prevBusy ref) so a persisted queue does NOT
   // auto-fire on reload — it waits for the next completed run, or a manual send.
   const prevBusyRef = useRef(false);
+  // The last turn ended because AGEZT went away: what waits would be sent to nobody and
+  // be lost one by one, so it stays in the queue.
+  const lostRef = useRef(false);
+  /** The run on screen was cut off by a stop of AGEZT and is followed by its events. */
+  const awayRef = useRef(false);
   useEffect(() => {
     const wasBusy = prevBusyRef.current;
     prevBusyRef.current = busy;
-    if (!wasBusy || busy) return; // only on the busy→idle edge
+    if (!wasBusy || busy || lostRef.current) return; // only on the busy→idle edge
     const q = activeQueue(store);
     if (q.length === 0) return;
     const { front, rest } = dequeueFront(q);
@@ -260,15 +299,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     setLearned((prev) => ({ ...prev, [corr]: (prev[corr] || []).filter((x) => x.id !== id) }));
   }
 
-  // Replace the trailing assistant turn (the one currently streaming).
-  function updateLastTurn(fn: (t: ChatTurn) => ChatTurn) {
-    setMessages((prev) => {
-      const next = prev.slice();
+  // Replace the trailing assistant turn (the one currently streaming) of a conversation.
+  function updateLastTurnOf(id: string, fn: (t: ChatTurn) => ChatTurn) {
+    setStore((s) => {
+      const next = (s.conversations.find((c) => c.id === id)?.messages ?? []).slice();
       const last = next[next.length - 1];
-      if (last && last.role === "assistant") {
-        next[next.length - 1] = { role: "assistant", turn: fn(last.turn) };
-      }
-      return next;
+      if (last?.role !== "assistant") return s;
+      next[next.length - 1] = { role: "assistant", turn: fn(last.turn) };
+      return withMessagesOf(s, id, next, Date.now());
     });
   }
 
@@ -278,9 +316,32 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // NOT abort the run — it keeps folding into the store and persists on finish.
   async function streamIntent(intent: string, history: ChatHistoryTurn[], images?: string[]) {
     setBusy(true);
+    // The person may look at another conversation by the time a word of this one comes.
+    const conversation = store.activeId;
+    const updateLastTurn = (fn: (t: ChatTurn) => ChatTurn) => updateLastTurnOf(conversation, fn);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     activeCorrRef.current = null;
+    lostRef.current = false;
+    let settled = false;
+    let settledWell = false;
+    let cut = false; // AGEZT stopped the run; only its events say whether it goes on
+    // The run goes on after the next start of AGEZT, and its answer belongs here.
+    const follow = async () => {
+      const corr = activeCorrRef.current;
+      if (!corr) {
+        lostRef.current = true;
+        updateLastTurn((t) => ({ ...t, status: "error", error: LOST }));
+        return;
+      }
+      updateLastTurn((t) => ({ ...t, status: "streaming", error: undefined, away: true, correlationId: corr }));
+      awayRef.current = true;
+      await followRun({
+        read: () => eventsOf(corr, ctrl.signal),
+        change: updateLastTurn,
+        signal: ctrl.signal,
+      });
+    };
     try {
       const persona = activePersona(store).trim();
       await streamRun(
@@ -305,19 +366,35 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             activeCorrRef.current = f.correlation_id;
             setActiveCorr(f.correlation_id);
           }
+          if (wasCut(f) || streamCut(f)) cut = true;
+          if (cut && (f.kind === "task.failed" || f.kind === "error")) return;
+          if (f.kind === "done" || f.kind === "error") settled = true;
+          if (f.kind === "done") settledWell = true;
           updateLastTurn((t) => foldChatFrame(t, f));
         },
         ctrl.signal,
       );
+      // The stream ended and no answer came: AGEZT stopped in the middle of it.
+      if (!settled) await follow();
     } catch (e) {
-      if (ctrl.signal.aborted) {
-        updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
+      if (!ctrl.signal.aborted && e instanceof TypeError) {
+        // What breaks off is a TypeError; it is caught here so that Stop still works.
+        try {
+          await follow();
+        } catch {
+          updateLastTurn(stopped);
+        }
+      } else if (ctrl.signal.aborted) {
+        updateLastTurn(stopped);
       } else {
         updateLastTurn((t) => ({ ...t, status: "error", error: (e as Error).message }));
       }
     } finally {
+      // A turn that did not even begin is no reason to send the next one after it.
+      if (!activeCorrRef.current && !settledWell && !ctrl.signal.aborted) lostRef.current = true;
       abortRef.current = null;
       activeCorrRef.current = null;
+      awayRef.current = false;
       setActiveCorr(null);
       setBusy(false);
     }
@@ -344,7 +421,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   function abortActiveRun() {
     const corr = activeCorrRef.current;
     abortRef.current?.abort();
-    if (corr) void postAction("/api/cancel_run", { correlation: corr }).catch(() => {});
+    if (!corr) return;
+    const cancel = () => postAction("/api/cancel_run", { correlation: corr });
+    if (awayRef.current) {
+      lostRef.current = true; // what waits in the queue has nobody to go to either
+      void stopWhenBack(() => eventsOf(corr), cancel);
+    } else void cancel().catch(() => stopWhenBack(() => eventsOf(corr), cancel));
   }
 
   // ensureSummary folds older history into one briefing when the thread has
