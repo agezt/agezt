@@ -89,6 +89,7 @@ func TestFindAddress(t *testing.T) {
 		{"", "forwarding to https://my.custom.example:8443/path).", "https://my.custom.example:8443", false},
 		{"", "https://a.example https://b.example", "https://a.example", false},
 		{"", "https://[bad", "", false},
+		{"", "GET /https://x.trycloudflare.com", "", false},
 		{"", "no url here", "", false},
 		{"", "http://insecure.example only http is ignored", "", false},
 	} {
@@ -99,8 +100,19 @@ func TestFindAddress(t *testing.T) {
 }
 
 func TestWithoutKeys(t *testing.T) {
+	hex := strings.Repeat("0a1b", 12)
+	for _, line := range []string{"GET /?token=" + hex, "GET /events?a=1&st=short", hex} {
+		if got := withoutKeys(line); strings.Contains(got, hex[:8]) || strings.Contains(got, "short") {
+			t.Error(got)
+		}
+	}
+	out := &sandbox.Tail{}
+	_, _ = out.Write([]byte("GET /?token=0a1b0a1b " + strings.Repeat("word ", 199))) // cut within the token
+	if got := lastWords(out); strings.Contains(got, "0a1b") || !strings.Contains(got, "word") {
+		t.Error(got)
+	}
 	const line = `dest=https://x.example/?token=abc error="authtoken 2aBcDefGhIjKlMnOpQrSt_7x is wrong, see happy-tree-1234-and-more-words"`
-	if got := withoutKeys(line); got != `dest=https://x.example/?… error="authtoken (hidden) is wrong, see happy-tree-1234-and-more-words"` {
+	if got := withoutKeys(line); got != `dest=https://x.example/?token=(hidden) error="authtoken (hidden) is wrong, see happy-tree-1234-and-more-words"` {
 		t.Error(got)
 	}
 }
@@ -139,21 +151,31 @@ func TestWhichAddressCounts(t *testing.T) {
 			{"see https://second.example", "https://first.example"},
 			{"at https://x.ngrok.app", "https://x.ngrok.app"},
 			{"see https://third.example", "https://x.ngrok.app"},
-			{"GET /https://y.ngrok.app", "https://x.ngrok.app"},
+			{"GET https://y.ngrok.app", "https://x.ngrok.app"},
 		},
 		"ngrok": {
 			{`msg="started tunnel" url=https://x.ngrok.app`, "https://x.ngrok.app"},
-			{"GET /https://z.ngrok.app", "https://x.ngrok.app"},
+			{"GET https://z.ngrok.app", "https://x.ngrok.app"},
 			{`msg="started tunnel" url=https://y.ngrok.app`, "https://y.ngrok.app"}, // it connected again
 		},
 	} {
-		tu := &Tunnel{provider: provider, output: &sandbox.Tail{}}
+		tu := &Tunnel{provider: provider, output: &sandbox.Tail{}, started: time.Now()}
 		for _, s := range steps {
 			tu.line(s.line)
 			if got := tu.Status(); got.URL != s.want || got.Guessed != (provider == "") {
 				t.Errorf("%q after %q: %+v", provider, s.line, got)
 			}
 		}
+	}
+}
+
+// Later, a link in a log line is somebody's request.
+func TestAVisitorDoesNotChangeTheAddress(t *testing.T) {
+	tu := &Tunnel{output: &sandbox.Tail{}, started: time.Now().Add(-time.Hour)}
+	tu.line("ready at https://my.own.example")
+	tu.line("GET https://evil.trycloudflare.com")
+	if got := tu.Status().URL; got != "https://my.own.example" {
+		t.Error(got)
 	}
 }
 

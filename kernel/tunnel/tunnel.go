@@ -77,6 +77,7 @@ type Tunnel struct {
 	known   bool // addr is on a domain for tunnels
 	problem string
 	told    bool          // the problem, since it last worked
+	started time.Time     // the current run
 	output  *sandbox.Tail // of the current run
 }
 
@@ -129,8 +130,10 @@ func (t *Tunnel) line(s string) (again bool) {
 	found := Address{URL: at, Guessed: t.provider == ""}
 	t.mu.Lock()
 	// The first one counts: later lines tell of requests, which hold what others wrote.
+	// Only while it starts, a link to a web site may come before the address.
+	starting := nowFunc().Sub(t.started) < addressWithin
 	fresh := at != "" && at != t.addr.URL &&
-		(t.addr.URL == "" || known && !t.known || t.provider == "ngrok" && ngrokStarted(s))
+		(t.addr.URL == "" || known && !t.known && starting || t.provider == "ngrok" && ngrokStarted(s))
 	if fresh {
 		t.addr, t.known, t.problem, t.told = found, known, "", false
 	}
@@ -190,7 +193,7 @@ func (t *Tunnel) Start(ctx context.Context) {
 func (t *Tunnel) runOnce(ctx context.Context) {
 	run, stop := context.WithCancel(ctx)
 	defer stop()
-	t.output = &sandbox.Tail{}
+	t.output, t.started = &sandbox.Tail{}, nowFunc()
 	if t.provider != "" { // an own command may never say an address
 		waited := make(chan struct{})
 		late := time.AfterFunc(addressWithin, func() {
@@ -225,14 +228,16 @@ func (t *Tunnel) runOnce(ctx context.Context) {
 var secretVars = []string{"NGROK_AUTHTOKEN", "TUNNEL_TOKEN", "TUNNEL_ORIGIN_CERT"}
 
 var (
-	urlQuery = regexp.MustCompile(`(https?://[^\s"'?]+)\?[^\s"']*`)
+	query    = regexp.MustCompile(`([?&][A-Za-z_]+=)[^\s"'&]+`)
+	longHex  = regexp.MustCompile(`[0-9a-fA-F]{32,}`) // the tokens of the console
 	longWord = regexp.MustCompile(`[A-Za-z0-9_=-]{20,}`)
 )
 
 // withoutKeys hides what may let somebody in: ngrok repeats a wrong authtoken, and the
 // address of a request may hold the token of the console.
 func withoutKeys(s string) string {
-	s = urlQuery.ReplaceAllString(s, "$1?…")
+	s = query.ReplaceAllString(s, "$1(hidden)")
+	s = longHex.ReplaceAllString(s, "(hidden)")
 	return longWord.ReplaceAllStringFunc(s, func(w string) string {
 		if strings.ContainsFunc(w, unicode.IsDigit) && strings.ContainsFunc(w, unicode.IsUpper) && strings.ContainsFunc(w, unicode.IsLower) {
 			return "(hidden)"
@@ -249,7 +254,11 @@ func lastWords(out *sandbox.Tail) string {
 			secrets[name] = v
 		}
 	}
-	return strings.Join(strings.FieldsFunc(withoutKeys(out.Text(secrets)), func(r rune) bool {
+	text := out.Text(secrets)
+	if _, whole, found := strings.Cut(text, " "); found && len(text) > 900 {
+		text = whole // the first word may be the end of a key that was cut
+	}
+	return strings.Join(strings.FieldsFunc(withoutKeys(text), func(r rune) bool {
 		return unicode.IsSpace(r) || !unicode.IsPrint(r)
 	}), " ")
 }
@@ -345,7 +354,11 @@ func findAddress(provider, line string) (address string, known bool) {
 	if strings.Contains(line, "dest=") { // how cloudflared tells of a request
 		return "", false
 	}
-	for _, m := range urlRe.FindAllString(line, -1) {
+	for _, i := range urlRe.FindAllStringIndex(line, -1) {
+		if i[0] > 0 && line[i[0]-1] == '/' { // in the path of a request
+			continue
+		}
+		m := line[i[0]:i[1]]
 		u, err := url.Parse(strings.TrimRight(m, ".,);]"))
 		if err != nil || u.Host == "" || within(u.Hostname(), notTunnels) {
 			continue
