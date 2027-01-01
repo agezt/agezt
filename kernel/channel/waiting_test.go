@@ -79,14 +79,22 @@ func TestWaiting_MessagesOutliveAStop(t *testing.T) {
 		go a.d.Wait(t.Context(), a.job(note{"ann", "patient"}))
 		synctest.Wait()
 		a.stop()
-		if n := len(a.files(".json")); n != chatQueueLen+1 {
+		// Read from the service just before the stop: nobody delivers it again. What a
+		// platform pushes, it does.
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		a.d.Wait(gone, a.job(note{"ann", "late"}))
+		if a.d.Do(gone, a.job(note{"ann", "pushed"})) {
+			t.Error("taken while it stops")
+		}
+		if n := len(a.files(".json")); n != chatQueueLen+2 {
 			t.Errorf("%d messages are kept", n)
 		}
 
 		a.start()
 		a.d.Wait(t.Context(), a.job(note{"ann", "new"})) // as soon as there is room
 		synctest.Wait()
-		if want = append(want, "patient", "new"); !slices.Equal(a.did, want) {
+		if want = append(want, "patient", "late", "new"); !slices.Equal(a.did, want) {
 			t.Errorf("done after the start: %q", a.did)
 		}
 		a.stop()
@@ -175,7 +183,7 @@ func TestWaiting_ADamagedFileIsSetAside(t *testing.T) {
 			t.Fatal(err)
 		}
 		good := `{"at":"` + at.Format(time.RFC3339Nano) + `","message":{"Who":"ann","Text":"fine"}}`
-		for name, text := range map[string]string{"1.json": "{", "2.json": "{}", "3.json": `{"message":7}`, "4.json": good, "5.tmp": "x"} {
+		for name, text := range map[string]string{"1.json": "{", "2.json": "{}", "3.json": `{"message":7}`, "3a.json": `{"done":true}`, "4.json": good, "5.tmp": "x"} {
 			if err := os.WriteFile(filepath.Join(room, name), []byte(text), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -213,6 +221,38 @@ func TestWaiting_AMessageThatCannotBeKeptIsWorkedOn(t *testing.T) {
 		if len(a.did) != 1 || len(a.told) != 1 {
 			t.Errorf("did %q, told %q", a.did, a.told)
 		}
+	})
+}
+
+// An update ends AGEZT without ending ctx. What stands still meanwhile is not to blame.
+func TestWaiting_APauseIsNoTry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := &desk{t: t, dir: t.TempDir(), work: hang}
+		a.start()
+		a.d.Do(t.Context(), a.job(note{"ann", "long"}))
+		synctest.Wait()
+		a.stop()
+		var tries []string
+		look := func() {
+			raw, _ := os.ReadFile(a.files(".json")[0])
+			tries = append(tries, fmt.Sprint(strings.Contains(string(raw), `"tries":1`)))
+		}
+		a.work = func(ctx context.Context, text string) {
+			look()
+			goOn := Pause(ctx)
+			look()
+			goOn()
+			look()
+			HandedOver(ctx)
+			Pause(ctx)()
+		}
+		a.start()
+		synctest.Wait()
+		a.stop()
+		if !slices.Equal(tries, []string{"true", "false", "true"}) || len(a.files("")) != 0 {
+			t.Errorf("counted as a try: %v, files %v", tries, a.files(""))
+		}
+		Pause(t.Context())()
 	})
 }
 

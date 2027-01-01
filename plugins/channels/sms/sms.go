@@ -225,7 +225,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	job.Run = func(ctx context.Context) {
 		defer close(ready)
 		reply, corr := c.answer(ctx, msg)
-		if reply == "" {
+		if reply == "" || ctx.Err() != nil && channel.StillKept(ctx) { // it gets its answer after the next start
 			return
 		}
 		out := channel.Outbound{ChannelID: from, Text: reply, Priority: channel.PriorityNotify}

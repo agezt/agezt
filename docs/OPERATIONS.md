@@ -641,7 +641,8 @@ Chat messages that wait behind such work are kept too, in `channels/waiting` bel
 AGEZT home, until their turn has come. After the start they are answered in order, once
 the interrupted work in the same chat has ended or asks for an approval. One that is
 more than a day old is not acted on any more; whoever wrote it is told so. A backup
-leaves these messages out, as it does unfinished work.
+leaves these messages out, as it does unfinished work. They are kept also with
+`AGEZT_RESUME=off`; only work that had begun is then not taken up again.
 
 ---
 

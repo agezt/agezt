@@ -80,12 +80,13 @@ type Job struct {
 	kept *Kept
 }
 
-// keep writes the message of j down, if it can be worked on again after a restart.
-func (d *Dispatcher) keep(j *Job) {
+// keep writes the message of j down, if it can be worked on again after a restart. While
+// the channel stops, only one that nobody delivers again is worth it.
+func (d *Dispatcher) keep(j *Job, lastCopy bool) {
 	d.mu.Lock()
 	room, on := d.room, d.base != nil && !d.closed && d.base.Err() == nil
 	d.mu.Unlock()
-	if on && j.Known && j.Message != nil && Queued(j.Text) {
+	if (on || lastCopy) && j.Known && j.Message != nil && Queued(j.Text) {
 		j.kept = room.Keep(j.Message)
 	}
 }
@@ -96,7 +97,7 @@ const strangers = "\x00strangers"
 // before Start. False means there was no room and the platform should be told to
 // deliver the message again; a stranger's is dropped instead.
 func (d *Dispatcher) Do(ctx context.Context, j Job) bool {
-	d.keep(&j)
+	d.keep(&j, false)
 	refused := d.try(ctx, j)
 	if refused == "" || !j.Known {
 		return true
@@ -112,7 +113,7 @@ func (d *Dispatcher) Do(ctx context.Context, j Job) bool {
 // must not lose it: when there is no room it waits for some. A stranger's
 // message is dropped instead.
 func (d *Dispatcher) Wait(ctx context.Context, j Job) {
-	d.keep(&j)
+	d.keep(&j, true)
 	for d.try(ctx, j) != "" && j.Known {
 		select {
 		case <-ctx.Done():

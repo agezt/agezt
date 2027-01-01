@@ -78,7 +78,8 @@ type keptFile struct {
 	At      time.Time       `json:"at"`
 	Tries   int             `json:"tries,omitempty"`
 	Begun   bool            `json:"begun,omitempty"`
-	Message json.RawMessage `json:"message"`
+	Done    bool            `json:"done,omitempty"` // it could not be removed
+	Message json.RawMessage `json:"message,omitempty"`
 }
 
 var keptSeq atomic.Uint32
@@ -131,9 +132,13 @@ func (w *Waiting) Left() []*Kept {
 		}
 		k := &Kept{path: filepath.Join(w.dir, e.Name()), left: true, of: w}
 		var f keptFile
-		raw, err := os.ReadFile(k.path)
+		raw, err := atomicfile.ReadFile(k.path)
 		if err == nil {
 			err = json.Unmarshal(raw, &f)
+		}
+		if err == nil && f.Done {
+			_ = os.Remove(k.path)
+			continue
 		}
 		if err == nil && len(f.Message) == 0 {
 			err = fmt.Errorf("there is no message in it")
@@ -162,8 +167,12 @@ func (k *Kept) SetAside(why error) {
 
 // Drop forgets the message: it was refused, or the work on it is done.
 func (k *Kept) Drop() {
-	if k != nil && !k.gone.Swap(true) {
-		_ = os.Remove(k.path)
+	if k == nil || k.gone.Swap(true) {
+		return
+	}
+	err := atomicfile.Remove(k.path)
+	if err != nil && !os.IsNotExist(err) && os.WriteFile(k.path, []byte(`{"done":true}`), 0o600) != nil {
+		tellOf(k.of.account)("a message that is done would be worked on again after a restart, because "+k.path+" cannot be removed: "+plainReason(err), "")
 	}
 }
 
@@ -197,6 +206,21 @@ func (k *Kept) Work(ctx context.Context, key string, work func(context.Context))
 		}
 	}()
 	work(context.WithValue(ctx, keptCtxKey{}, k))
+}
+
+// Pause says that the work on the message of ctx stands still, although nothing is wrong
+// with it: if AGEZT ends now, that does not count as a try. goOn takes that back.
+func Pause(ctx context.Context) (goOn func()) {
+	k := keptOf(ctx)
+	if k == nil || !k.left || k.gone.Load() {
+		return func() {}
+	}
+	k.tries--
+	k.rewrite()
+	return func() {
+		k.tries++
+		k.rewrite()
+	}
 }
 
 func (k *Kept) rewrite() {

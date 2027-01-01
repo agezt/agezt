@@ -149,11 +149,14 @@ func (t *turns) untilStopped(next channel.InboundHandler) channel.InboundHandler
 			if err == nil || !channel.StillKept(ctx) || !t.stopping() {
 				return reply, err
 			}
+			goOn := channel.Pause(ctx) // an update ends AGEZT without a word to anybody
 			for t.stopping() {
-				if err := pause(ctx); err != nil {
-					return channel.Reply{}, err
+				if stopped := pause(ctx); stopped != nil {
+					goOn()
+					return channel.Reply{}, stopped
 				}
 			}
+			goOn()
 		}
 	}
 }

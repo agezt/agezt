@@ -148,9 +148,12 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 		c.emitInbound(msg, corr, "", "sender not allowed")
 		return
 	}
-	if c.verify {
+	if c.verify && !channel.Begun(ctx) { // what had begun was checked
 		r := c.checkSender(ctx, m)
 		release() // the run may take long
+		if r != nil && ctx.Err() != nil && channel.StillKept(ctx) {
+			return // AGEZT stops; it is checked at the next start
+		}
 		if r != nil {
 			c.emitInbound(msg, corr, "", "sender not verified: "+r.Error())
 			if !m.Automatic {

@@ -34,7 +34,10 @@ const (
 	maxSignatures  = 5 // checked per message
 	keyLookupTime  = 10 * time.Second
 	keyLookupTries = 3
-	noticeEvery    = 24 * time.Hour
+	// A mail that waited is checked as soon as AGEZT starts. That can be before the
+	// computer has a network, which a mail that arrives now proves that it has.
+	keyLookupTriesAtStart = 60
+	noticeEvery           = 24 * time.Hour
 	// maxMailAge is how old a mail may be. For as long, the journal is asked
 	// whether it was acted on already.
 	maxMailAge = 7 * 24 * time.Hour
@@ -101,12 +104,16 @@ func (c *Channel) checkSender(ctx context.Context, m inboundMail) *refusal {
 	}
 	body, _ := io.ReadAll(msg.Body)
 
+	tries := keyLookupTries
+	if _, left := channel.LeftSince(ctx); left {
+		tries = keyLookupTriesAtStart
+	}
 	for try := 1; ; try++ {
 		r := c.checkSignature(ctx, m, signed, func(keys []string) bool {
 			return (holds(keys, "Content-Type") || shapeIsPlain(msg.Header.Get("Content-Type"), body)) &&
 				(holds(keys, "Content-Transfer-Encoding") || encodingIsPlain(msg.Header.Get("Content-Transfer-Encoding"), body))
 		})
-		if r == nil || !r.retry || try == keyLookupTries {
+		if r == nil || !r.retry || try == tries {
 			return r
 		}
 		select {
@@ -209,6 +216,8 @@ func (c *Channel) checkSignature(ctx context.Context, m inboundMail, signed []st
 	ctx, cancel := context.WithTimeout(ctx, keyLookupTime)
 	defer cancel()
 	domain := strings.ToLower(m.From[strings.LastIndex(m.From, "@")+1:])
+	_, left := channel.LeftSince(ctx)
+	noAnswer := false // without a network, a name server's "no such name" and its silence look alike
 	checks, err := dkim.VerifyWithOptions(bytes.NewReader(m.Raw), &dkim.VerifyOptions{
 		LookupTXT: func(name string) ([]string, error) {
 			// Only the sender's own domain is asked; another one's name server
@@ -217,7 +226,9 @@ func (c *Channel) checkSignature(ctx context.Context, m inboundMail, signed []st
 			if at := strings.LastIndex(name, mark); at < 0 || !sameOrganization(name[at+len(mark):], domain) {
 				return nil, errors.New("another domain")
 			}
-			return c.lookupTXT(ctx, name)
+			records, err := c.lookupTXT(ctx, name)
+			noAnswer = noAnswer || err != nil && left
+			return records, err
 		},
 		MaxVerifications: maxSignatures,
 	})
@@ -230,7 +241,7 @@ func (c *Channel) checkSignature(ctx context.Context, m inboundMail, signed []st
 			continue
 		}
 		if v.Err != nil {
-			if dkim.IsTempFail(v.Err) {
+			if dkim.IsTempFail(v.Err) || noAnswer {
 				why = &refusal{say: "the key of its DKIM signature could not be looked up", detail: v.Err, retry: true}
 			} else if !why.retry {
 				why = &refusal{say: "its DKIM signature is not valid", detail: v.Err}
