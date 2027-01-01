@@ -38,7 +38,7 @@ import {
   type Msg,
   type Store,
 } from "@/lib/conversations";
-import { followRun, wasCut } from "@/lib/chatFollow";
+import { followRun, stopWhenBack, streamCut, wasCut } from "@/lib/chatFollow";
 import { RUN_EVENTS_LIMIT } from "@/lib/rundetail";
 import { addQueued, removeQueued as removeFromQueue, moveQueued, dequeueFront, type QueuedMsg } from "@/lib/queue";
 
@@ -168,6 +168,17 @@ export interface ChatEngine {
 /** What a turn says when its connection broke off before its run had an id to look for. */
 const LOST = "AGEZT could not be reached. Try again when it runs.";
 
+const eventsOf = async (corr: string, signal?: AbortSignal) =>
+  (await getJSON("/api/journal", { correlation_id: corr, limit: RUN_EVENTS_LIMIT }, { signal })).events || [];
+
+/** What Stop makes of a turn. While AGEZT is away the stop itself is still to come. */
+const stopped = (t: ChatTurn): ChatTurn => ({
+  ...t,
+  away: undefined,
+  status: "error",
+  error: t.away ? "stopped. AGEZT is told as soon as it is back; keep this page open until then" : "stopped",
+});
+
 const ChatCtx = createContext<ChatEngine | null>(null);
 
 export function useChat(): ChatEngine {
@@ -240,6 +251,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // The last turn ended because AGEZT went away: what waits would be sent to nobody and
   // be lost one by one, so it stays in the queue.
   const lostRef = useRef(false);
+  /** The run on screen was cut off by a stop of AGEZT and is followed by its events. */
+  const awayRef = useRef(false);
   useEffect(() => {
     const wasBusy = prevBusyRef.current;
     prevBusyRef.current = busy;
@@ -301,8 +314,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       updateLastTurn((t) => ({ ...t, status: "streaming", error: undefined, away: true, correlationId: corr }));
+      awayRef.current = true;
       await followRun({
-        read: async () => (await getJSON("/api/journal", { correlation_id: corr, limit: RUN_EVENTS_LIMIT }, { signal: ctrl.signal })).events || [],
+        read: () => eventsOf(corr, ctrl.signal),
         change: updateLastTurn,
         signal: ctrl.signal,
       });
@@ -331,7 +345,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             activeCorrRef.current = f.correlation_id;
             setActiveCorr(f.correlation_id);
           }
-          if (wasCut(f)) cut = true;
+          if (wasCut(f) || streamCut(f)) cut = true;
           if (cut && (f.kind === "task.failed" || f.kind === "error")) return;
           if (f.kind === "done" || f.kind === "error") settled = true;
           updateLastTurn((t) => foldChatFrame(t, f));
@@ -346,16 +360,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         try {
           await follow();
         } catch {
-          updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
+          updateLastTurn(stopped);
         }
       } else if (ctrl.signal.aborted) {
-        updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
+        updateLastTurn(stopped);
       } else {
         updateLastTurn((t) => ({ ...t, status: "error", error: (e as Error).message }));
       }
     } finally {
       abortRef.current = null;
       activeCorrRef.current = null;
+      awayRef.current = false;
       setActiveCorr(null);
       setBusy(false);
     }
@@ -382,7 +397,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   function abortActiveRun() {
     const corr = activeCorrRef.current;
     abortRef.current?.abort();
-    if (corr) void postAction("/api/cancel_run", { correlation: corr }).catch(() => {});
+    if (!corr) return;
+    const cancel = () => postAction("/api/cancel_run", { correlation: corr });
+    if (awayRef.current) {
+      lostRef.current = true; // what waits in the queue has nobody to go to either
+      void stopWhenBack(() => eventsOf(corr), cancel);
+    } else void cancel().catch(() => {});
   }
 
   // ensureSummary folds older history into one briefing when the thread has

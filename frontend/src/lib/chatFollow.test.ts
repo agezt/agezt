@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentEvent } from "@/app/events";
 import { newTurn, type ChatTurn } from "@/lib/chat";
-import { followRun, replay, standingOf } from "./chatFollow";
+import { followRun, replay, standingOf, stopWhenBack } from "./chatFollow";
 
 const e = (seq: number, kind: string, payload: object = {}) => ({ seq, kind, payload }) as AgentEvent;
 const CUT = [
@@ -78,4 +78,35 @@ it("ends with Stop", async () => {
   x.stop.abort();
   await vi.advanceTimersByTimeAsync(0);
   expect(x.end).toBe("stopped");
+});
+
+it("stops a run that is taken up again after Stop was pressed", async () => {
+  let events: AgentEvent[] | null = CUT;
+  let asked = 0;
+  const cancel = async () => {
+    if (++asked === 1) throw new Error("not yet"); // asked before it runs
+    events = [...AGAIN, e(6, "task.failed", { reason: "canceled" })];
+  };
+  let over = false;
+  void stopWhenBack(async () => {
+    if (!events) throw new Error("away");
+    return events;
+  }, cancel).then(() => (over = true));
+  await vi.advanceTimersByTimeAsync(2_000);
+  events = null;
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asked).toBe(0);
+  events = AGAIN;
+  await vi.advanceTimersByTimeAsync(3_500);
+  expect(asked).toBe(2);
+  expect(over).toBe(true);
+});
+
+it("lets a run be that nobody takes up again", async () => {
+  const cancel = vi.fn();
+  const end = vi.fn();
+  void stopWhenBack(async () => CUT, cancel).then(end);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(end).toHaveBeenCalled();
+  expect(cancel).not.toHaveBeenCalled();
 });

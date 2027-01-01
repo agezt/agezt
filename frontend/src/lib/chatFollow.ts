@@ -13,6 +13,11 @@ type Standing = "running" | "cut" | "over";
 export const wasCut = (e: { kind?: string; payload?: unknown }) =>
   e.kind === "task.failed" && (e.payload as { reason?: string } | undefined)?.reason === "canceled";
 
+/** streamCut: the console's own stream ended, by a stop or by its time limit. That says
+ *  nothing about the run. The words are those of Go's context errors. */
+export const streamCut = (f: { kind: string; error?: string }) =>
+  f.kind === "error" && /context (canceled|deadline exceeded)$/.test(f.error ?? "");
+
 const inOrder = (events: AgentEvent[]) => [...events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 
 export function standingOf(events: AgentEvent[]): Standing {
@@ -40,6 +45,7 @@ export function replay(turn: ChatTurn, events: AgentEvent[]): ChatTurn {
 }
 
 const EVERY_MS = 1_500;
+const STOP_EVERY_MS = 1_000;
 /** How long a stopped run may lie there while AGEZT answers. After a restart it needs longer. */
 const CUT_MS = 10_000;
 const CUT_AFTER_START_MS = 40_000;
@@ -74,6 +80,31 @@ export async function followRun(opts: {
     // Until it is taken up again the turn keeps what it had.
     if (events.length && standing !== "cut") change((t) => replay(t, events));
     if (standing === "over") return;
+  }
+}
+
+/**
+ * stopWhenBack stops a run that AGEZT will take up again. While it is away there is nobody
+ * to tell, so this asks until the run is stopped. It works as long as the page is open.
+ */
+export async function stopWhenBack(read: () => Promise<AgentEvent[]>, cancel: () => Promise<unknown>): Promise<void> {
+  const never = new AbortController().signal;
+  let asked = false;
+  for (let lying = 0; lying <= CUT_AFTER_START_MS; ) {
+    await pause(STOP_EVERY_MS, never);
+    let standing: Standing;
+    try {
+      standing = standingOf(await read());
+      if (standing === "running") {
+        await cancel();
+        asked = true;
+      }
+    } catch {
+      lying = 0;
+      continue;
+    }
+    if (standing === "over" || (asked && standing === "cut")) return;
+    lying = standing === "cut" ? lying + STOP_EVERY_MS : 0;
   }
 }
 

@@ -7,8 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const streamRun = vi.hoisted(() => vi.fn());
 const journal = vi.hoisted(() => vi.fn());
+const cancel = vi.hoisted(() => vi.fn());
 vi.mock("@/app/api", async (orig) => ({
   ...(await orig<typeof import("@/app/api")>()),
+  postAction: cancel,
   getJSON: async (path: string, q?: object) => (path === "/api/journal" ? journal(path, q) : { model: "x" }),
 }));
 vi.mock("@/lib/chat", async (orig) => ({ ...(await orig<typeof import("@/lib/chat")>()), streamRun }));
@@ -17,12 +19,13 @@ vi.mock("@/app/events", () => ({ useEvents: () => ({ subscribe: () => () => {} }
 import { ChatProvider, useChat } from "@/lib/chatStore";
 
 function Page() {
-  const { send, enqueue, queue, busy, messages } = useChat();
+  const { send, stop, enqueue, queue, busy, messages } = useChat();
   const last = messages[messages.length - 1];
   return (
     <div>
       <button onClick={() => send("one")}>send</button>
       <button onClick={() => enqueue("two")}>wait</button>
+      <button onClick={stop}>stop</button>
       <p data-testid="state">{`${busy ? "busy" : "idle"} ${queue.length}`}</p>
       <p data-testid="answers">{messages.map((m) => (m.role === "assistant" ? m.turn.answer : "")).join("")}</p>
       <p data-testid="last">{last?.role === "assistant" ? `${last.turn.status} ${last.turn.error ?? ""}` : ""}</p>
@@ -33,6 +36,7 @@ function Page() {
 beforeEach(() => {
   streamRun.mockReset();
   journal.mockReset();
+  cancel.mockReset().mockResolvedValue({});
   localStorage.clear();
 });
 afterEach(cleanup);
@@ -56,9 +60,10 @@ it("keeps the queue when AGEZT was never reached", async () => {
 });
 
 it.each([
-  ["ends", (x: { ok: () => void }) => x.ok()],
-  ["breaks off", (x: { no: (e: Error) => void }) => x.no(new TypeError("network error"))],
-])("has the answer after a restart when the stream %s, then goes on with the queue", async (_name, end) => {
+  ["ends", true, (x: { ok: () => void }) => x.ok()],
+  ["ends before the run", false, (x: { ok: () => void }) => x.ok()],
+  ["breaks off", true, (x: { no: (e: Error) => void }) => x.no(new TypeError("network error"))],
+])("has the answer after a restart when the stream %s, then goes on with the queue", async (_name, runFirst, end) => {
   let over = false;
   journal.mockImplementation(async () => ({
     events: [
@@ -70,7 +75,7 @@ it.each([
     const frame = streamRun.mock.calls[0][1] as (f: object) => void;
     frame({ kind: "llm.request", correlation_id: "run-1" });
     // A stop in good order says goodbye first.
-    frame({ kind: "task.failed", payload: { reason: "canceled", error: "context canceled" } });
+    if (runFirst) frame({ kind: "task.failed", payload: { reason: "canceled", error: "context canceled" } });
     frame({ kind: "error", error: "context canceled" });
     end(x as never);
   });
@@ -82,6 +87,22 @@ it.each([
   await waitFor(() => expect(streamRun).toHaveBeenCalledTimes(2), { timeout: 4000 });
   expect(journal.mock.calls[0][1]).toMatchObject({ correlation_id: "run-1" });
   expect(screen.getByTestId("answers").textContent).toBe("yes");
+});
+
+it("stops the work when AGEZT is back, if Stop was pressed while it was away", async () => {
+  journal.mockRejectedValue(new TypeError("Failed to fetch"));
+  await askAndWait((x) => {
+    (streamRun.mock.calls[0][1] as (f: object) => void)({ kind: "llm.request", correlation_id: "run-1" });
+    x.ok();
+  });
+  await waitFor(() => expect(journal).toHaveBeenCalled(), { timeout: 4000 });
+  fireEvent.click(screen.getByText("stop"));
+  await waitFor(() => expect(screen.getByTestId("last").textContent).toMatch(/stopped. AGEZT is told as soon as it is back/));
+  expect(screen.getByTestId("state").textContent).toBe("idle 1");
+  expect(cancel).not.toHaveBeenCalled();
+  journal.mockResolvedValue({ events: [{ seq: 1, kind: "task.received" }] });
+  await waitFor(() => expect(cancel).toHaveBeenCalledWith("/api/cancel_run", { correlation: "run-1" }), { timeout: 4000 });
+  journal.mockResolvedValue({ events: [{ seq: 2, kind: "task.failed", payload: { reason: "canceled" } }] });
 });
 
 it("goes on with the queue after an answer", async () => {

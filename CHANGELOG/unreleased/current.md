@@ -4412,7 +4412,7 @@ This file holds the active `[Unreleased]` working set.
   of an answer, the work went on after the start, but the chat only said "context
   canceled" and never got the answer. Messages that waited behind it were sent to nobody
   and were lost. The chat now waits, shows the answer where it belongs, and then sends
-  what waited.
+  what waited. Stop, pressed while AGEZT is away, stops the work when it is back.
 
 - A wrong console password is called that, not "HTTP 401".
 
