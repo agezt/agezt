@@ -41,13 +41,13 @@ func TestWaitingMessagesOutliveAStop(t *testing.T) {
 		c := New(Config{Token: "t", BaseURL: srv.URL, Allowlist: channel.NewAllowlist(allowed), Handler: handler})
 		go func() {
 			defer close(done)
-			_ = c.Start(channel.Watch(channel.WithWaiting(ctx, dir), "telegram", nil))
+			_ = c.Start(channel.Watch(channel.WithWaiting(ctx, dir, nil), "telegram", nil))
 		}()
 		return func() { cancel(); <-done; srv.Close() }
 	}
 	update := func(id int, chat, text string) string {
 		m, _ := json.Marshal(text)
-		return `{"update_id":` + string(rune('0'+id)) + `,"message":{"message_id":1,"chat":{"id":` + chat + `},"video":null,"text":` + string(m) + `}}`
+		return `{"update_id":` + string(rune('0'+id)) + `,"message":{"message_id":` + string(rune('0'+id)) + `,"chat":{"id":` + chat + `},"video":null,"text":` + string(m) + `}}`
 	}
 	files := func() int { f, _ := filepath.Glob(filepath.Join(dir, "*", "*.json")); return len(f) }
 
@@ -70,7 +70,7 @@ func TestWaitingMessagesOutliveAStop(t *testing.T) {
 	}
 
 	got := make(chan string, 9)
-	stop = serve(update(6, "42", "new"), []string{"42"}, func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
+	stop = serve(update(2, "42", "two")+","+update(6, "42", "new"), []string{"42"}, func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 		got <- m.Text
 		return channel.Reply{}, nil
 	})

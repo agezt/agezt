@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +34,7 @@ type room struct {
 	stop func()
 }
 
-func openRoom(t *testing.T, dir string, handler channel.InboundHandler) *room {
+func openRoom(t *testing.T, dir string, gate channel.Gate, handler channel.InboundHandler) *room {
 	r := &room{d: &channel.Dispatcher{}, said: make(chan said, 9)}
 	r.job = func(m line) channel.Job {
 		corr := "chan-" + strings.ReplaceAll(m.Text, " ", "-")
@@ -45,7 +44,7 @@ func openRoom(t *testing.T, dir string, handler channel.InboundHandler) *room {
 		}}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	wait := channel.StartWork(channel.Watch(channel.WithWaiting(ctx, waitingDir(dir)), "telegram", nil), r.d, r.job)
+	wait := channel.StartWork(channel.Watch(channel.WithWaiting(ctx, waitingDir(dir), gate), "telegram", nil), r.d, r.job)
 	r.stop = func() { cancel(); wait() }
 	return r
 }
@@ -86,7 +85,7 @@ func TestAWaitingMessageSurvivesARestart(t *testing.T) {
 	}
 	before := newTurns(first.LifecycleService().Suspending)
 	close(before.resumed)
-	r := openRoom(t, dir, before.leftOver(before.untilStopped(makeChannelHandler(first))))
+	r := openRoom(t, dir, before.gate, before.leftOver(before.untilStopped(makeChannelHandler(first))))
 	r.d.Do(t.Context(), r.job(line{"bake a cake"}))
 	<-prov.started
 	r.d.Do(t.Context(), r.job(line{"a blue one"}))
@@ -119,7 +118,7 @@ func TestAWaitingMessageSurvivesARestart(t *testing.T) {
 	reply.live["telegram"] = out
 	after := newTurns(second.LifecycleService().Suspending)
 	cut.reply, cut.turns = reply, after
-	r = openRoom(t, dir, after.leftOver(after.untilStopped(makeChannelHandler(second))))
+	r = openRoom(t, dir, after.gate, after.leftOver(after.untilStopped(makeChannelHandler(second))))
 	r.silent(t) // the interrupted run has not been taken up yet
 	buildResumer(t.Context(), second, cut)
 	close(after.resumed)
@@ -159,7 +158,7 @@ func TestWhatWaitedIsNotAlwaysActedOn(t *testing.T) {
 	turns := newTurns(func() bool { return false })
 	close(turns.resumed)
 	var ran []string
-	r := openRoom(t, dir, turns.leftOver(func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
+	r := openRoom(t, dir, turns.gate, turns.leftOver(func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 		ran = append(ran, m.Text)
 		return channel.Reply{Text: "done"}, nil
 	}))
@@ -177,35 +176,38 @@ func TestWhatWaitedIsNotAlwaysActedOn(t *testing.T) {
 	r.stop()
 }
 
-func TestTurnsWaitOnlyForTheSameChat(t *testing.T) {
-	turns := newTurns(func() bool { return false })
-	endAnn := turns.begin("r1", toolapi.Conversation{Channel: "slack", ChatID: "ann"})
-	defer turns.begin("r2", toolapi.Conversation{Channel: "slack", Account: "slack#b", ChatID: "ann"})()
+func TestTheGateOpensForEachConversation(t *testing.T) {
+	var stopping atomic.Bool
+	turns := newTurns(stopping.Load)
+	endAnn := turns.begin("r1", toolapi.Conversation{Channel: "slack", ChatID: "room", Sender: "Ann B"})
+	defer turns.begin("r2", toolapi.Conversation{Channel: "slack", Account: "slack#b", ChatID: "room"})()
 	defer endAnn() // twice does no harm
-	waited := make(chan error, 2)
-	go func() { waited <- turns.wait(t.Context(), "slack", "ann") }()
-	select {
-	case <-waited:
-		t.Fatal("it did not wait for the start")
-	case <-time.After(50 * time.Millisecond):
+	open := func(account, key string, left bool) bool {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		return turns.gate(ctx, account, key, left) == nil
+	}
+	if open("slack", "bob", true) || !open("slack", "bob", false) {
+		t.Error("what waited goes on only after the interrupted runs do")
 	}
 	close(turns.resumed)
-	if err := turns.wait(t.Context(), "slack", "bob"); err != nil {
-		t.Error(err)
+	for _, key := range []string{"room", "room Ann B", "room bob", "Ann B", "target Ann B"} {
+		if open("slack", key, true) || !open("slack", key, false) || !open("slack#c", key, true) {
+			t.Errorf("gate for %q", key)
+		}
 	}
-	select {
-	case <-waited:
-		t.Fatal("it did not wait for the run")
-	case <-time.After(50 * time.Millisecond):
+	for _, key := range []string{"bob", "rooms", "room2 bob", "B"} {
+		if !open("slack", key, true) {
+			t.Errorf("%q waits for somebody else", key)
+		}
 	}
 	turns.letGo("r1") // it asks for an approval
-	if err := <-waited; err != nil {
-		t.Error(err)
+	if !open("slack", "room Ann B", true) || open("slack#b", "room", true) {
+		t.Error("the gate after the first run let go")
 	}
-	gone, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := turns.wait(gone, "slack#b", "ann"); !errors.Is(err, context.Canceled) {
-		t.Errorf("err = %v", err)
+	stopping.Store(true)
+	if open("slack", "bob", false) {
+		t.Error("a message started while AGEZT stops")
 	}
 }
 
@@ -214,7 +216,10 @@ func TestAStopThatIsGivenUp(t *testing.T) {
 	var stopping atomic.Bool
 	stopping.Store(true)
 	turns := newTurns(stopping.Load)
-	r := openRoom(t, t.TempDir(), turns.untilStopped(func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
+	r := openRoom(t, t.TempDir(), nil, turns.untilStopped(func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
+		if stopping.Load() {
+			return channel.Reply{}, kernelruntime.ErrHalted
+		}
 		return channel.Reply{Text: "done"}, nil
 	}))
 	r.d.Do(t.Context(), r.job(line{"hello"}))

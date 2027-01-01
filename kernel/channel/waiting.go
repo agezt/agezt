@@ -24,36 +24,51 @@ import (
 // again: it may be why.
 const maxTries = 3
 
+// Gate returns when the next message of a conversation of account may be started, or with
+// an error when ctx ended first. key is its Job.Key; left says that the message waited
+// when AGEZT stopped.
+type Gate func(ctx context.Context, account, key string, left bool) error
+
 type waitingCtxKey struct{}
 
-// WithWaiting makes the accounts started with ctx keep their waiting messages below dir.
-func WithWaiting(ctx context.Context, dir string) context.Context {
-	return context.WithValue(ctx, waitingCtxKey{}, dir)
+type waitingRoom struct {
+	dir  string
+	gate Gate
+}
+
+// WithWaiting makes the accounts started with ctx keep their waiting messages below dir,
+// and ask gate, which may be nil, before they start one.
+func WithWaiting(ctx context.Context, dir string, gate Gate) context.Context {
+	return context.WithValue(ctx, waitingCtxKey{}, waitingRoom{dir, gate})
 }
 
 // Waiting keeps the messages of one account that wait for their turn. A nil one keeps
 // nothing.
-type Waiting struct{ dir, account string }
+type Waiting struct {
+	dir, account string
+	gate         Gate
+}
 
 // WaitingOf is where the account that is started with ctx keeps its messages, or nil.
 func WaitingOf(ctx context.Context) *Waiting {
-	dir, _ := ctx.Value(waitingCtxKey{}).(string)
+	room, _ := ctx.Value(waitingCtxKey{}).(waitingRoom)
 	account, _ := ctx.Value(attemptsCtxKey{}).(string)
-	if dir == "" || account == "" {
+	if room.dir == "" || account == "" {
 		return nil
 	}
-	return &Waiting{dir: filepath.Join(dir, url.QueryEscape(account)), account: account}
+	return &Waiting{dir: filepath.Join(room.dir, url.QueryEscape(account)), account: account, gate: room.gate}
 }
 
 // Kept is one message that waits. A nil one is a message that is not kept.
 type Kept struct {
-	// Message is the message as the channel wrote it down, for one that was left over.
+	// Message is the message as the channel wrote it down.
 	Message json.RawMessage
 	// At is when it arrived.
 	At time.Time
 
 	path  string
 	tries int
+	begun bool
 	left  bool // over from an earlier start
 	gone  atomic.Bool
 	of    *Waiting
@@ -62,6 +77,7 @@ type Kept struct {
 type keptFile struct {
 	At      time.Time       `json:"at"`
 	Tries   int             `json:"tries,omitempty"`
+	Begun   bool            `json:"begun,omitempty"`
 	Message json.RawMessage `json:"message"`
 }
 
@@ -87,12 +103,11 @@ func (w *Waiting) Keep(message any) *Kept {
 		tellOf(w.account)("a message could not be kept for the case of a restart: "+plainReason(err), "")
 		return nil
 	}
-	k.Message = nil // the channel has it
 	return k
 }
 
 func (k *Kept) write() error {
-	raw, err := json.Marshal(keptFile{At: k.At, Tries: k.tries, Message: k.Message})
+	raw, err := json.Marshal(keptFile{At: k.At, Tries: k.tries, Begun: k.begun, Message: k.Message})
 	if err != nil {
 		return err
 	}
@@ -123,7 +138,7 @@ func (w *Waiting) Left() []*Kept {
 		if err == nil && len(f.Message) == 0 {
 			err = fmt.Errorf("there is no message in it")
 		}
-		k.Message, k.At, k.tries = f.Message, f.At, f.Tries
+		k.Message, k.At, k.tries, k.begun = f.Message, f.At, f.Tries, f.Begun
 		if err != nil {
 			k.SetAside(err)
 			continue
@@ -154,11 +169,14 @@ func (k *Kept) Drop() {
 
 type keptCtxKey struct{}
 
-// Work does the work on the message. It stays kept if ctx ends before that was done or
-// handed over.
-func (k *Kept) Work(ctx context.Context, work func(context.Context)) {
+// Work does the work on the message, which belongs to the conversation key, once it may
+// start. It stays kept if ctx ends before that was done or handed over.
+func (k *Kept) Work(ctx context.Context, key string, work func(context.Context)) {
 	if k == nil {
 		work(ctx)
+		return
+	}
+	if k.of.gate != nil && k.of.gate(ctx, k.of.account, key, k.left) != nil || ctx.Err() != nil {
 		return
 	}
 	if k.left {
@@ -167,16 +185,24 @@ func (k *Kept) Work(ctx context.Context, work func(context.Context)) {
 			return
 		}
 		k.tries++
-		if err := k.write(); err != nil {
-			tellOf(k.of.account)("a waiting message cannot be marked as started: "+plainReason(err), "")
-		}
+		k.rewrite()
 	}
 	defer func() {
-		if ctx.Err() == nil { // also when it panicked
+		switch {
+		case ctx.Err() == nil: // also when it panicked
 			k.Drop()
+		case k.left && !k.gone.Load(): // an ordinary stop: the message is not to blame
+			k.tries--
+			k.rewrite()
 		}
 	}()
 	work(context.WithValue(ctx, keptCtxKey{}, k))
+}
+
+func (k *Kept) rewrite() {
+	if err := k.write(); err != nil {
+		tellOf(k.of.account)("a waiting message cannot be marked: "+plainReason(err), "")
+	}
 }
 
 func keptOf(ctx context.Context) *Kept {
@@ -192,6 +218,22 @@ func HandedOver(ctx context.Context) { keptOf(ctx).Drop() }
 func StillKept(ctx context.Context) bool {
 	k := keptOf(ctx)
 	return k != nil && !k.gone.Load()
+}
+
+// Begun says whether the work on the message of ctx was begun before AGEZT stopped, as
+// Begin noted it. The channel then finds its own traces of it, and must not take them for
+// those of another copy.
+func Begun(ctx context.Context) bool {
+	k := keptOf(ctx)
+	return k != nil && k.begun
+}
+
+// Begin notes that from now on there are traces of the message of ctx.
+func Begin(ctx context.Context) {
+	if k := keptOf(ctx); k != nil && !k.begun && !k.gone.Load() {
+		k.begun = true
+		k.rewrite()
+	}
 }
 
 // LeftSince is when the message of ctx arrived, if it did so before AGEZT was started.

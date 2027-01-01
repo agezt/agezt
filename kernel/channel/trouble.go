@@ -105,7 +105,13 @@ var deliverPauses = []time.Duration{3 * time.Second, 20 * time.Second}
 // handled with, and says so when it is lost: whoever wrote does not know that there is
 // one. It is sent again only if the service was not reached: otherwise it may have
 // arrived. (Of a long answer in parts, the first ones can then arrive twice.)
+//
+// Nothing is sent for a message that AGEZT stops before its run began: it is worked on at
+// the next start.
 func Deliver(ctx context.Context, corr string, send func() error) {
+	if ctx.Err() != nil && StillKept(ctx) {
+		return
+	}
 	err := send()
 	for _, pause := range deliverPauses {
 		if !notReached(err) {

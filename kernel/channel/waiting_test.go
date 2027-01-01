@@ -13,8 +13,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/agezt/agezt/kernel/event"
 )
 
 // desk is one account, which can be started more than once.
@@ -24,6 +22,7 @@ type desk struct {
 	mu   sync.Mutex // for did: an urgent message runs beside the others
 	told []string
 	did  []string
+	gate Gate
 	work func(ctx context.Context, text string)
 	d    *Dispatcher
 	stop func()
@@ -43,7 +42,7 @@ func (a *desk) job(n note) Job {
 }
 
 func (a *desk) start() {
-	ctx, cancel := context.WithCancel(WithWaiting(a.t.Context(), a.dir))
+	ctx, cancel := context.WithCancel(WithWaiting(a.t.Context(), a.dir, a.gate))
 	ctx = Watch(ctx, "x#"+a.t.Name(), func(problem, _ string) { a.told = append(a.told, problem) })
 	a.d, a.did = &Dispatcher{}, nil
 	wait := StartWork(ctx, a.d, a.job)
@@ -104,17 +103,27 @@ func TestWaiting_AMessageIsKeptUntilItsRunStarts(t *testing.T) {
 		a := &desk{t: t, dir: t.TempDir(), work: hang}
 		a.start()
 		a.d.Do(t.Context(), a.job(note{"ann", "long"}))
-		for range maxTries {
+		// Ordinary stops are not the fault of the message, however many.
+		for range 2 * maxTries {
 			synctest.Wait()
 			a.stop()
-			if len(a.files(".json")) != 1 {
-				t.Fatal("it is lost")
+			if len(a.files(".json")) != 1 || len(a.did) != 1 {
+				t.Fatalf("did %q, files %v", a.did, a.files(""))
 			}
 			a.start()
 		}
 		synctest.Wait()
+		// When AGEZT goes down, the file stays as it is now.
+		file := a.files(".json")[0]
+		down, err := os.ReadFile(file)
+		if err != nil || !strings.Contains(string(down), `"tries":1`) {
+			t.Fatalf("%s, %v", down, err)
+		}
 		a.stop()
-		a.start() // once more: it may be what ends AGEZT each time
+		if err := os.WriteFile(file, []byte(strings.Replace(string(down), `"tries":1`, fmt.Sprintf(`"tries":%d`, maxTries), 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		a.start()
 		synctest.Wait()
 		a.stop()
 		if len(a.did) != 0 || len(a.files(".json")) != 0 || len(a.files(".damaged")) != 1 || len(a.told) != 1 {
@@ -207,16 +216,66 @@ func TestWaiting_AMessageThatCannotBeKeptIsWorkedOn(t *testing.T) {
 	})
 }
 
-// A message that waited for the answer to an earlier one still comes last: the agent
-// replies to the last one.
-func TestConversationHistory_TheCurrentMessageIsLast(t *testing.T) {
-	r := &fakeRanger{events: []*event.Event{
-		evFull(event.KindChannelInbound, "slack", "D9", "U1", "make a cake", "c1"),
-		evFull(event.KindChannelInbound, "slack", "D9", "U1", "a blue one", "c2"),
-		evFull(event.KindChannelOutbound, "slack", "D9", "", "It is red.", "c1"),
-	}}
-	got := ConversationHistory(r, "slack", "D9", "", "U1", "c2", 10)
-	if !strings.HasSuffix(got, "user: make a cake\nassistant: It is red.\nuser: a blue one") {
-		t.Errorf("got:\n%s", got)
-	}
+// The gate comes first: what waits at it has left no trace, and does so again.
+func TestWaiting_NothingIsBegunBeforeTheGateOpens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := &desk{t: t, dir: t.TempDir()}
+		var asked []string
+		a.gate = func(ctx context.Context, account, key string, left bool) error {
+			asked = append(asked, fmt.Sprint(strings.HasPrefix(account, "x#"), key, left))
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		a.start()
+		a.d.Do(t.Context(), a.job(note{"ann", "hello"}))
+		synctest.Wait()
+		a.stop()
+		if len(a.did) != 0 || len(a.files(".json")) != 1 {
+			t.Errorf("did %q, files %v", a.did, a.files(""))
+		}
+		a.start()
+		synctest.Wait()
+		a.stop()
+		if !slices.Equal(asked, []string{"true ann false", "true ann true"}) && !slices.Equal(asked, []string{"trueannfalse", "trueanntrue"}) {
+			t.Errorf("asked %q", asked)
+		}
+	})
+}
+
+// A message that is cut off is worked on again, so there is nothing to say about it yet.
+func TestWaiting_NoAnswerToWhatIsStillKept(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := &desk{t: t, dir: t.TempDir()}
+		sent, begun := 0, []bool{}
+		a.work = func(ctx context.Context, text string) {
+			begun = append(begun, Begun(ctx))
+			Begin(ctx)
+			if text == "handed over" {
+				HandedOver(ctx)
+			}
+			<-ctx.Done()
+			Deliver(ctx, "c", func() error { sent++; return nil })
+		}
+		a.start()
+		a.d.Do(t.Context(), a.job(note{"ann", "kept"}))
+		synctest.Wait()
+		a.stop()
+		if sent != 0 {
+			t.Error("it was answered")
+		}
+		a.start()
+		synctest.Wait()
+		a.stop()
+		if !slices.Equal(begun, []bool{false, true}) {
+			t.Errorf("begun = %v", begun)
+		}
+		a.dir = t.TempDir()
+		a.start()
+		a.d.Do(t.Context(), a.job(note{"ann", "handed over"}))
+		synctest.Wait()
+		a.stop()
+		if sent != 1 {
+			t.Error("an answer that was ready is lost")
+		}
+	})
 }

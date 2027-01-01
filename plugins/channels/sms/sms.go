@@ -265,7 +265,7 @@ type texted struct{ From, Text, SID string }
 
 // job is the work on a message whose webhook request is over.
 func (c *Channel) job(m texted) channel.Job {
-	return channel.Job{
+	job := channel.Job{
 		Publisher: c.bus,
 		Channel:   "sms",
 		Key:       m.From,
@@ -283,6 +283,10 @@ func (c *Channel) job(m texted) channel.Job {
 			channel.Deliver(ctx, corr, func() error { return c.send(ctx, out, corr) })
 		},
 	}
+	if c.from == "" || c.sid == "" || c.token == "" {
+		job.Message = nil // only the response to the webhook can carry the answer
+	}
+	return job
 }
 
 // answer runs the agent for one message. An empty reply means there is nothing

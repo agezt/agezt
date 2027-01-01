@@ -86,7 +86,7 @@ func TestASlowAnswerArrivesAndIsRemembered(t *testing.T) {
 		}
 	}
 	for try := 0; ; try++ {
-		if strings.Contains(channel.ConversationHistory(j, "line", "U1", "", "U1", "", 10), "assistant: the slow answer") {
+		if strings.Contains(channel.ConversationHistory(j, "line", "U1", "", "U1", 10), "assistant: the slow answer") {
 			break
 		}
 		if try == 100 {
@@ -120,11 +120,11 @@ func TestPrivateWordsStayOutOfAGroup(t *testing.T) {
 	if !strings.Contains(last, "/push") || !strings.Contains(last, `"to":"G1"`) {
 		t.Errorf("the group's answer went out as %q", last)
 	}
-	group := channel.ConversationHistory(j, "line", "U1", "G1", "U1", "", 10)
+	group := channel.ConversationHistory(j, "line", "U1", "G1", "U1", 10)
 	if strings.Contains(group, "secret") || !strings.Contains(group, "assistant: re hello all") {
 		t.Errorf("group history:\n%s", group)
 	}
-	if h := channel.ConversationHistory(j, "line", "U1", "", "U1", "", 10); !strings.Contains(h, "assistant: re my secret") || strings.Contains(h, "hello all") {
+	if h := channel.ConversationHistory(j, "line", "U1", "", "U1", 10); !strings.Contains(h, "assistant: re my secret") || strings.Contains(h, "hello all") {
 		t.Errorf("private history:\n%s", h)
 	}
 }

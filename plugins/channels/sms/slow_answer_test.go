@@ -63,7 +63,7 @@ func TestInbound_ASlowAnswerIsSentAsItsOwnMessage(t *testing.T) {
 	if len(sent) != 0 {
 		t.Errorf("the quick answer was sent twice: %q", <-sent)
 	}
-	if h := channel.ConversationHistory(j, "sms", "+15551230001", "", "+15551230001", "", 10); !strings.Contains(h, "assistant: answer to slow") {
+	if h := channel.ConversationHistory(j, "sms", "+15551230001", "", "+15551230001", 10); !strings.Contains(h, "assistant: answer to slow") {
 		t.Errorf("the agent does not remember its answer:\n%s", h)
 	}
 }

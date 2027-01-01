@@ -30,6 +30,9 @@ func (c *Channel) dispatch(ctx context.Context, m *tgMessage) {
 		c.wg.Go(func() { channel.Guard(c.bus, "telegram", func() { c.stopChat(ctx, chatID, m) }) })
 		return
 	}
+	if _, again := c.tookUp[[2]int64{m.Chat.ID, m.MessageID}]; again && m.MessageID != 0 {
+		return // Telegram had not heard yet that it arrived
+	}
 	kept := c.waiting.Keep(m)
 	select {
 	case c.queue(ctx, chatID, 0) <- queued{m, kept}:
@@ -74,6 +77,7 @@ func (c *Channel) takeUp(ctx context.Context) {
 			k.Drop()
 			continue
 		}
+		c.tookUp[[2]int64{m.Chat.ID, m.MessageID}] = struct{}{}
 		c.queue(ctx, chatID, len(left)) <- queued{m, k}
 	}
 }
@@ -87,6 +91,9 @@ func (c *Channel) serveChat(ctx context.Context, q <-chan queued) {
 		case <-ctx.Done():
 			return
 		case next := <-q:
+			if ctx.Err() != nil {
+				return
+			}
 			m := next.m
 			corr := "chan-" + ulid.New()
 			parked := make(chan struct{})
@@ -102,7 +109,7 @@ func (c *Channel) serveChat(ctx context.Context, q <-chan queued) {
 					c.mu.Unlock()
 				}()
 				channel.Guard(c.bus, "telegram", func() {
-					next.kept.Work(ctx, func(ctx context.Context) { c.handleInboundAs(ctx, m, corr) })
+					next.kept.Work(ctx, strconv.FormatInt(m.Chat.ID, 10), func(ctx context.Context) { c.handleInboundAs(ctx, m, corr) })
 				})
 			})
 			select {

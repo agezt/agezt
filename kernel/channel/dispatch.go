@@ -199,7 +199,7 @@ func (d *Dispatcher) untilReleased(base context.Context, j Job) {
 	release := sync.OnceFunc(func() { close(released) })
 	d.wg.Go(func() {
 		defer close(done)
-		Guard(j.Publisher, j.Channel, func() { j.kept.Work(context.WithValue(base, releaseKey{}, release), j.Run) })
+		Guard(j.Publisher, j.Channel, func() { j.kept.Work(context.WithValue(base, releaseKey{}, release), j.Key, j.Run) })
 	})
 	select {
 	case <-done:

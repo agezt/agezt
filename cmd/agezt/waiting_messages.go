@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,9 +35,9 @@ type turns struct {
 }
 
 type goingOn struct {
-	account, chat string
-	over          func() // once
-	done          chan struct{}
+	account, chat, sender string
+	over                  func() // once
+	done                  chan struct{}
 }
 
 func newTurns(stopping func() bool) *turns {
@@ -46,7 +47,7 @@ func newTurns(stopping func() bool) *turns {
 // begin notes that the run corr goes on for a chat. Call the result when it ended.
 func (t *turns) begin(corr string, to toolapi.Conversation) (end func()) {
 	done := make(chan struct{})
-	g := goingOn{account: cmp.Or(to.Account, to.Channel), chat: to.ChatID, done: done, over: sync.OnceFunc(func() { close(done) })}
+	g := goingOn{account: cmp.Or(to.Account, to.Channel), chat: to.ChatID, sender: to.Sender, done: done, over: sync.OnceFunc(func() { close(done) })}
 	t.mu.Lock()
 	t.going[corr] = g
 	t.mu.Unlock()
@@ -64,30 +65,60 @@ func (t *turns) letGo(corr string) {
 	}
 }
 
-// wait returns when no interrupted run goes on in the chat any more.
-func (t *turns) wait(ctx context.Context, account, chat string) error {
-	before := []chan struct{}{t.resumed}
-	for first := true; len(before) > 0; first = false {
-		for _, done := range before {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-done:
-			}
+// gate lets the next message of a conversation start when nothing that goes on is in its way:
+// neither a shutdown, nor, for one that waited at the last stop, an interrupted run.
+func (t *turns) gate(ctx context.Context, account, key string, left bool) error {
+	if left {
+		if err := t.wait(ctx, account, key); err != nil {
+			return err
 		}
-		before = nil
-		if !first {
-			return nil
+	}
+	for t.stopping() {
+		if err := pause(ctx); err != nil {
+			return err
 		}
-		t.mu.Lock()
-		for _, g := range t.going {
-			if g.account == account && g.chat == chat {
-				before = append(before, g.done)
-			}
+	}
+	return ctx.Err()
+}
+
+func pause(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return nil
+	}
+}
+
+// wait returns when no interrupted run goes on in the conversation any more.
+func (t *turns) wait(ctx context.Context, account, key string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.resumed:
+	}
+	var before []chan struct{}
+	t.mu.Lock()
+	for _, g := range t.going {
+		if g.account == account && g.names(key) {
+			before = append(before, g.done)
 		}
-		t.mu.Unlock()
+	}
+	t.mu.Unlock()
+	for _, done := range before {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-done:
+		}
 	}
 	return nil
+}
+
+// names says whether key, which a channel makes of the chat, the person or both, is of the
+// conversation that the run belongs to.
+func (g goingOn) names(key string) bool {
+	return key == g.chat || g.sender != "" && (key == g.sender || strings.HasSuffix(key, " "+g.sender)) || strings.HasPrefix(key, g.chat+" ")
 }
 
 // leftOver handles what is different for a message that waited while AGEZT was stopped.
@@ -104,39 +135,25 @@ func (t *turns) leftOver(next channel.InboundHandler) channel.InboundHandler {
 			return channel.Reply{Text: "I was stopped before I could get to a message of yours from " + at.Local().Format("2 January 15:04") +
 				", and that is more than a day ago, so I have not acted on it. Please send it again if it still matters:\n\n" + clipLabel(msg.Text)}, nil
 		}
-		if err := t.wait(ctx, channel.InstanceFromContext(ctx), msg.ChannelID); err != nil {
-			return channel.Reply{}, err
-		}
 		return next(ctx, msg, corr)
 	}
 }
 
-// untilStopped keeps a message from being started, or answered with the reason why it was
-// not, while AGEZT shuts down: it is worked on at the next start.
+// untilStopped keeps a message that AGEZT stops from starting, just when it was about to,
+// from being answered with that reason: it is worked on at the next start, or at once if
+// the stop is given up.
 func (t *turns) untilStopped(next channel.InboundHandler) channel.InboundHandler {
 	return func(ctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
-		if err := t.sitOut(ctx); err != nil {
-			return channel.Reply{}, err
-		}
-		reply, err := next(ctx, msg, corr)
-		if err != nil {
-			if stopped := t.sitOut(ctx); stopped != nil {
-				return channel.Reply{}, stopped
+		for {
+			reply, err := next(ctx, msg, corr)
+			if err == nil || !channel.StillKept(ctx) || !t.stopping() {
+				return reply, err
+			}
+			for t.stopping() {
+				if err := pause(ctx); err != nil {
+					return channel.Reply{}, err
+				}
 			}
 		}
-		return reply, err
 	}
-}
-
-// sitOut waits while AGEZT shuts down with the message of ctx still kept. An update that
-// is given up ends that.
-func (t *turns) sitOut(ctx context.Context) error {
-	for channel.StillKept(ctx) && (t.stopping() || ctx.Err() != nil) {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	return nil
 }

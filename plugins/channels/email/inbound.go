@@ -159,17 +159,20 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 			return
 		}
 	}
-	ref := mailRef(m) // only now: anybody can write an id that somebody else is about to use
-	if again, err := c.actedOn(ref); err != nil {
-		c.emitInbound(msg, corr, "", "not known whether it came before: "+err.Error())
-		return
-	} else if again {
-		return
+	ref := mailRef(m)        // only now: anybody can write an id that somebody else is about to use
+	if !channel.Begun(ctx) { // otherwise it is this mail that is in the journal
+		if again, err := c.actedOn(ref); err != nil {
+			c.emitInbound(msg, corr, "", "not known whether it came before: "+err.Error())
+			return
+		} else if again {
+			return
+		}
 	}
 	if m.Automatic {
 		c.emitInbound(msg, corr, ref, "sent by a machine")
 		return
 	}
+	channel.Begin(ctx)
 	c.emitInbound(msg, corr, ref, "")
 	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.handler(ctx, msg, corr)

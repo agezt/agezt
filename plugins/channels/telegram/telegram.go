@@ -69,6 +69,7 @@ type Channel struct {
 
 	queues  map[string]chan queued // per chat; only the poll loop touches it
 	waiting *channel.Waiting       // the same messages, for after a restart
+	tookUp  map[[2]int64]struct{}  // chat and id of the messages that waited at the last stop
 	wg      sync.WaitGroup         // chat workers and button presses
 
 	mu      sync.Mutex
@@ -99,6 +100,7 @@ func New(cfg Config) *Channel {
 	return &Channel{
 		approvers: approvers,
 		queues:    map[string]chan queued{},
+		tookUp:    map[[2]int64]struct{}{},
 		running:   map[string]*runningMsg{},
 		prompts:   map[string]*openPrompt{},
 

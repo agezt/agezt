@@ -1357,7 +1357,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		if label == "" {
 			label = m.Kind
 		}
-		startInstances(channel.WithWaiting(ctx, waitingDir(baseDir)), k.Bus(), stdout, details, stderr, m.Kind, label, m.DisabledHint, insts)
+		startInstances(channel.WithWaiting(ctx, waitingDir(baseDir), turns.gate), k.Bus(), stdout, details, stderr, m.Kind, label, m.DisabledHint, insts)
 		allInsts = append(allInsts, insts)
 	}
 	if err := relay.start(ctx, k.Bus()); err != nil {
