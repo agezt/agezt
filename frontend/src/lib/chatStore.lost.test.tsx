@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 //
-// AGEZT stops while it answers: the turn says so, and what waits behind it stays there.
+// AGEZT stops while it answers: the answer comes after the restart, and what waits behind
+// it waits for that.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const streamRun = vi.hoisted(() => vi.fn());
+const journal = vi.hoisted(() => vi.fn());
 vi.mock("@/app/api", async (orig) => ({
   ...(await orig<typeof import("@/app/api")>()),
-  getJSON: async () => ({ model: "x" }),
+  getJSON: async (path: string, q?: object) => (path === "/api/journal" ? journal(path, q) : { model: "x" }),
 }));
 vi.mock("@/lib/chat", async (orig) => ({ ...(await orig<typeof import("@/lib/chat")>()), streamRun }));
 vi.mock("@/app/events", () => ({ useEvents: () => ({ subscribe: () => () => {} }) }));
@@ -22,6 +24,7 @@ function Page() {
       <button onClick={() => send("one")}>send</button>
       <button onClick={() => enqueue("two")}>wait</button>
       <p data-testid="state">{`${busy ? "busy" : "idle"} ${queue.length}`}</p>
+      <p data-testid="answers">{messages.map((m) => (m.role === "assistant" ? m.turn.answer : "")).join("")}</p>
       <p data-testid="last">{last?.role === "assistant" ? `${last.turn.status} ${last.turn.error ?? ""}` : ""}</p>
     </div>
   );
@@ -29,6 +32,7 @@ function Page() {
 
 beforeEach(() => {
   streamRun.mockReset();
+  journal.mockReset();
   localStorage.clear();
 });
 afterEach(cleanup);
@@ -44,14 +48,40 @@ async function askAndWait(end: (x: { ok: () => void; no: (e: Error) => void }) =
   end(x);
 }
 
-it.each([
-  ["ends without an answer", (x: { ok: () => void }) => x.ok()],
-  ["breaks off", (x: { no: (e: Error) => void }) => x.no(new TypeError("network error"))],
-])("keeps the queue when the stream %s", async (_name, end) => {
-  await askAndWait(end as never);
-  await waitFor(() => expect(screen.getByTestId("last").textContent).toMatch(/^error The connection to AGEZT broke off/));
+it("keeps the queue when AGEZT was never reached", async () => {
+  await askAndWait((x) => x.no(new TypeError("Failed to fetch")));
+  await waitFor(() => expect(screen.getByTestId("last").textContent).toMatch(/^error AGEZT could not be reached/));
   expect(screen.getByTestId("state").textContent).toBe("idle 1");
   expect(streamRun).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["ends", (x: { ok: () => void }) => x.ok()],
+  ["breaks off", (x: { no: (e: Error) => void }) => x.no(new TypeError("network error"))],
+])("has the answer after a restart when the stream %s, then goes on with the queue", async (_name, end) => {
+  let over = false;
+  journal.mockImplementation(async () => ({
+    events: [
+      { seq: 1, kind: "task.failed", payload: { reason: "canceled" } },
+      ...(over ? [{ seq: 2, kind: "task.received" }, { seq: 3, kind: "task.completed", payload: { answer: "yes" } }] : []),
+    ],
+  }));
+  await askAndWait((x) => {
+    const frame = streamRun.mock.calls[0][1] as (f: object) => void;
+    frame({ kind: "llm.request", correlation_id: "run-1" });
+    // A stop in good order says goodbye first.
+    frame({ kind: "task.failed", payload: { reason: "canceled", error: "context canceled" } });
+    frame({ kind: "error", error: "context canceled" });
+    end(x as never);
+  });
+  await waitFor(() => expect(journal).toHaveBeenCalled(), { timeout: 4000 });
+  expect(screen.getByTestId("last").textContent).toBe("streaming ");
+  expect(screen.getByTestId("state").textContent).toBe("busy 1");
+  over = true;
+  streamRun.mockImplementation(() => new Promise(() => {}));
+  await waitFor(() => expect(streamRun).toHaveBeenCalledTimes(2), { timeout: 4000 });
+  expect(journal.mock.calls[0][1]).toMatchObject({ correlation_id: "run-1" });
+  expect(screen.getByTestId("answers").textContent).toBe("yes");
 });
 
 it("goes on with the queue after an answer", async () => {

@@ -95,6 +95,8 @@ export interface ChatTurn {
   // storage and on runs that never reached an llm.request.
   context?: TurnContext;
   error?: string;
+  /** AGEZT stopped while it answered; the page waits for it to go on. */
+  away?: boolean;
   correlationId?: string;
   // Operator injections this turn received mid-run (M962): steers (forceful
   // re-prioritisations) and notes ("BTW", soft). Shown as chips so the human

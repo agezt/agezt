@@ -4408,9 +4408,13 @@ This file holds the active `[Unreleased]` working set.
   page now says what happened, the menu stays, and after an update the console says
   that it is the old one and offers to load the new one.
 
-- **A chat answer that was cut off says so.** When AGEZT stopped in the middle of an
-  answer, the messages that waited behind it were sent to nobody and were lost one
-  after the other. They now stay in the queue.
+- **The answer of a chat comes after a restart too.** When AGEZT stopped in the middle
+  of an answer, the work went on after the start, but the chat only said "context
+  canceled" and never got the answer. Messages that waited behind it were sent to nobody
+  and were lost. The chat now waits, shows the answer where it belongs, and then sends
+  what waited.
+
+- A wrong console password is called that, not "HTTP 401".
 
 - The side bar shows the version that runs. It always said "Version unknown".
 

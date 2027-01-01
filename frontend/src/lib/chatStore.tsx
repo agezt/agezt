@@ -38,6 +38,8 @@ import {
   type Msg,
   type Store,
 } from "@/lib/conversations";
+import { followRun, wasCut } from "@/lib/chatFollow";
+import { RUN_EVENTS_LIMIT } from "@/lib/rundetail";
 import { addQueued, removeQueued as removeFromQueue, moveQueued, dequeueFront, type QueuedMsg } from "@/lib/queue";
 
 // genId: a unique conversation id (localhost is a secure context, so
@@ -163,8 +165,8 @@ export interface ChatEngine {
   sendQueuedNow: () => void;
 }
 
-/** What a turn says when its connection broke off; a fetch throws TypeError for that. */
-const LOST = "The connection to AGEZT broke off before the answer was there. The work may have gone on: look under Runs.";
+/** What a turn says when its connection broke off before its run had an id to look for. */
+const LOST = "AGEZT could not be reached. Try again when it runs.";
 
 const ChatCtx = createContext<ChatEngine | null>(null);
 
@@ -289,6 +291,22 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     activeCorrRef.current = null;
     lostRef.current = false;
     let settled = false;
+    let cut = false; // AGEZT stopped the run; only its events say whether it goes on
+    // The run goes on after the next start of AGEZT, and its answer belongs here.
+    const follow = async () => {
+      const corr = activeCorrRef.current;
+      if (!corr) {
+        lostRef.current = true;
+        updateLastTurn((t) => ({ ...t, status: "error", error: LOST }));
+        return;
+      }
+      updateLastTurn((t) => ({ ...t, status: "streaming", error: undefined, away: true, correlationId: corr }));
+      await followRun({
+        read: async () => (await getJSON("/api/journal", { correlation_id: corr, limit: RUN_EVENTS_LIMIT }, { signal: ctrl.signal })).events || [],
+        change: updateLastTurn,
+        signal: ctrl.signal,
+      });
+    };
     try {
       const persona = activePersona(store).trim();
       await streamRun(
@@ -313,22 +331,27 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             activeCorrRef.current = f.correlation_id;
             setActiveCorr(f.correlation_id);
           }
+          if (wasCut(f)) cut = true;
+          if (cut && (f.kind === "task.failed" || f.kind === "error")) return;
           if (f.kind === "done" || f.kind === "error") settled = true;
           updateLastTurn((t) => foldChatFrame(t, f));
         },
         ctrl.signal,
       );
       // The stream ended and no answer came: AGEZT stopped in the middle of it.
-      if (!settled) {
-        lostRef.current = true;
-        updateLastTurn((t) => (t.status === "streaming" ? { ...t, status: "error", error: LOST } : t));
-      }
+      if (!settled) await follow();
     } catch (e) {
-      if (ctrl.signal.aborted) {
+      if (!ctrl.signal.aborted && e instanceof TypeError) {
+        // What breaks off is a TypeError; it is caught here so that Stop still works.
+        try {
+          await follow();
+        } catch {
+          updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
+        }
+      } else if (ctrl.signal.aborted) {
         updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
       } else {
-        lostRef.current = e instanceof TypeError;
-        updateLastTurn((t) => ({ ...t, status: "error", error: lostRef.current ? LOST : (e as Error).message }));
+        updateLastTurn((t) => ({ ...t, status: "error", error: (e as Error).message }));
       }
     } finally {
       abortRef.current = null;
