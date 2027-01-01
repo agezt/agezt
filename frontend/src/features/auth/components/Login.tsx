@@ -76,7 +76,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
 /**
  * Above draws the lock over the page and everything that floats on it. The rest is made
- * inert: an open dialog would else take the keyboard back from the password field.
+ * inert, and hears nothing of the lock: an open dialog would else take the keyboard back
+ * from the password field, or close at the first click on it with what was written in it.
  */
 function Above({ children }: { children: React.ReactNode }) {
   const [place] = useState(() => {
@@ -88,7 +89,17 @@ function Above({ children }: { children: React.ReactNode }) {
     const rest = ([...document.body.children] as HTMLElement[]).filter((el) => !el.inert);
     for (const el of rest) el.inert = true;
     document.body.append(place);
+    const quiet = (e: Event) => e.stopPropagation();
+    const noise = ["pointerdown", "mousedown", "touchstart", "click", "focusin", "focusout"];
+    for (const name of noise) place.addEventListener(name, quiet);
+    // Dialogs listen for Escape on the way down, before the lock has it.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", escape, true);
     return () => {
+      for (const name of noise) place.removeEventListener(name, quiet);
+      window.removeEventListener("keydown", escape, true);
       place.remove();
       for (const el of rest) el.inert = false;
     };
