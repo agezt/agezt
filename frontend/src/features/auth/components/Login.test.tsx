@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 const getJSON = vi.fn();
 const postJSON = vi.fn();
@@ -10,6 +10,7 @@ vi.mock("@/app/api", () => ({
 }));
 
 import { AuthGate, Login } from "./Login";
+import { onSignedIn, tellSignedOut } from "@/app/api/signed-out";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -114,5 +115,66 @@ describe("Login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unlock console" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("invalid password"));
     expect(onAuthed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a restart while the page is open", () => {
+  const page = (
+    <AuthGate>
+      <input aria-label="draft" />
+    </AuthGate>
+  );
+
+  it("locks over the page and keeps what was written", async () => {
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: true });
+    const { container } = render(page);
+    const draft = (await screen.findByLabelText("draft")) as HTMLInputElement;
+    fireEvent.change(draft, { target: { value: "half a letter" } });
+
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: false });
+    act(() => tellSignedOut());
+    expect(await screen.findByText(/AGEZT was restarted/)).toBeTruthy();
+    expect(container.inert).toBe(true);
+
+    // The stream keeps asking; that must not take the password away.
+    getJSON.mockResolvedValue({ password_required: true, authed: false });
+    fireEvent.change(screen.getByLabelText("Console password"), { target: { value: "hunter2" } });
+    await act(async () => tellSignedOut());
+    expect((screen.getByLabelText("Console password") as HTMLInputElement).value).toBe("hunter2");
+
+    // An answer that was on its way before the login comes after it.
+    let late = (_: unknown) => {};
+    getJSON.mockReturnValueOnce(new Promise((r) => (late = r)));
+    act(() => tellSignedOut());
+    getJSON.mockResolvedValue({ password_required: true, authed: true });
+    postJSON.mockResolvedValue({ ok: true });
+    const back = vi.fn();
+    const off = onSignedIn(back);
+    fireEvent.click(screen.getByRole("button", { name: "Unlock console" }));
+    await waitFor(() => expect(screen.queryByText("Console locked")).toBeNull());
+    await act(async () => late({ password_required: true, authed: false }));
+    expect(screen.queryByText("Console locked")).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(container.inert).toBe(false);
+    expect((screen.getByLabelText("draft") as HTMLInputElement).value).toBe("half a letter");
+    off();
+  });
+
+  it("asks for the new link when there is no password", async () => {
+    getJSON.mockResolvedValueOnce({ password_required: false, authed: true });
+    render(page);
+    await screen.findByLabelText("draft");
+    getJSON.mockResolvedValue({ password_required: false, authed: false });
+    act(() => tellSignedOut());
+    expect(await screen.findByText("This link is no longer valid")).toBeTruthy();
+  });
+
+  it("stays open when the daemon is only away", async () => {
+    getJSON.mockResolvedValueOnce({ password_required: true, authed: true });
+    render(page);
+    await screen.findByLabelText("draft");
+    getJSON.mockRejectedValue(new Error("away"));
+    await act(async () => tellSignedOut());
+    expect(screen.queryByText("Console locked")).toBeNull();
   });
 });

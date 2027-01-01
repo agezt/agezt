@@ -57,6 +57,7 @@ export function AppShell({
   inspectorOpen,
   activeLlmCount,
   build,
+  outdated,
   onOpenChat,
   onOpenPalette,
   onOpenHelp,
@@ -74,7 +75,9 @@ export function AppShell({
   unseenAlerts: { warning: number; critical: number };
   inspectorOpen: boolean;
   activeLlmCount: number;
-  build: { version?: string; revision?: string; built?: string; build_modified?: boolean } | null;
+  build: { agezt?: string; revision?: string; built?: string; build_modified?: boolean } | null;
+  /** AGEZT was updated while this page was open. */
+  outdated?: boolean;
   onOpenChat: () => void;
   onOpenPalette: () => void;
   onOpenHelp: () => void;
@@ -164,6 +167,14 @@ export function AppShell({
             <Bug className="size-4" />
           </Button>
         </div>
+        {outdated && (
+          <div className="flex flex-col gap-row-gap px-inline text-xs text-ink-primary" role="status">
+            AGEZT was updated. This page is still the old one.
+            <Button size="sm" className="self-start" onClick={() => window.location.reload()}>
+              Load the new one
+            </Button>
+          </div>
+        )}
         {build && (
           <p
             className="px-inline text-xs text-ink-muted"
@@ -175,7 +186,7 @@ export function AppShell({
                   : "Build revision unavailable (binary built without VCS info)"
             }
           >
-            Version {build.version || "unknown"}
+            Version {build.agezt || "unknown"}
             {build.revision ? ` (${build.revision.slice(0, 7)}${build.build_modified ? "+" : ""})` : ""}
           </p>
         )}

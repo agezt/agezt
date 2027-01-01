@@ -8,6 +8,7 @@ import { RefreshCw } from "lucide-react";
 import { postAction } from "@/app/api";
 import { useCursorPager } from "@/app/cursor-pager";
 import { useEvents } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { cn, prettyJSON } from "@/app/utils";
 import { Face } from "@/components/Face";
 import { useUI } from "@/components/feedback";
@@ -111,6 +112,8 @@ export function ApprovalsV2() {
       }),
     [subscribe, reloadHistory],
   );
+
+  useCaughtUp(reloadHistory);
 
   const counts = React.useMemo(() => approvalHistoryCounts(decisions), [decisions]);
   const rows = React.useMemo(() => approvalHistoryRows(decisions, filter), [decisions, filter]);

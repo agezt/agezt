@@ -41,6 +41,7 @@
 import { useEffect, useRef } from "react";
 import { clip } from "@/app/utils";
 import { useEvents, type AgentEvent } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { incidentEventSummary, isIncidentFamilyEvent } from "@/lib/incidentevents";
 import { liveWakeLabel, type LiveRunContext } from "@/lib/liveruncontext";
 import type {
@@ -424,6 +425,7 @@ export function oversightRunView(
  */
 export function useOverseerReload(reload: () => void): void {
   const { subscribe } = useEvents();
+  useCaughtUp(reload);
   const latest = useRef(reload);
   useEffect(() => {
     latest.current = reload;

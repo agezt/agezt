@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import type {
   ApprovalsResponsePendingItem,
   ApprovalsLogResponseApprovalsItem,
@@ -356,6 +357,8 @@ export function useApprovalsQueue(): {
       }),
     [subscribe, reload],
   );
+
+  useCaughtUp(() => void reload());
 
   return { pending, error, loading, reload };
 }

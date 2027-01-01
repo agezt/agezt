@@ -13,6 +13,13 @@ import (
 	"github.com/agezt/agezt/plugins/providers/mock"
 )
 
+// waitUntil gives done up to 20 seconds; the assertion after it says what is missing.
+func waitUntil(done func() bool) {
+	for end := time.Now().Add(20 * time.Second); !done() && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // TestPulse_SinceTSMs_ReplaysOnlyRecent verifies the timestamp
 // cutoff: events older than the cutoff are skipped during replay,
 // newer events arrive. Sleeps just long enough between the two
@@ -60,7 +67,9 @@ func TestPulse_SinceTSMs_ReplaysOnlyRecent(t *testing.T) {
 				mu.Unlock()
 			})
 	}()
-	time.Sleep(300 * time.Millisecond)
+	// Wait for the replay itself, then a little longer for one that should not have come.
+	waitUntil(func() bool { mu.Lock(); defer mu.Unlock(); return len(seenTS) > 0 })
+	time.Sleep(200 * time.Millisecond)
 	cancel()
 	<-errCh
 
@@ -81,7 +90,7 @@ func TestPulse_SinceTSMs_ReplaysOnlyRecent(t *testing.T) {
 // the --since semantics where a past-the-head value disables
 // replay rather than misbehaving.
 func TestPulse_SinceTSMs_FutureCutoffSkipsAll(t *testing.T) {
-	k, _, c, _ := startPair(t, mock.New(mock.FinalText("ok"), mock.FinalText("ok2")))
+	k, _, c, _ := startPair(t, mock.New(mock.FinalText("ok")))
 	if _, _, err := runForTest(k, context.Background(), "before"); err != nil {
 		t.Fatalf("run 1: %v", err)
 	}
@@ -111,15 +120,17 @@ func TestPulse_SinceTSMs_FutureCutoffSkipsAll(t *testing.T) {
 				mu.Unlock()
 			})
 	}()
-	time.Sleep(100 * time.Millisecond)
 
 	// Live event after subscribe — must still arrive (the future
 	// cutoff disables replay only; the live stream is unaffected
 	// by `since_ts_ms` filtering).
-	if _, _, err := runForTest(k, ctx, "after"); err != nil {
-		t.Fatalf("run 2: %v", err)
-	}
-	time.Sleep(200 * time.Millisecond)
+	// Published until one arrives: how long a subscription takes depends on the machine.
+	waitUntil(func() bool {
+		_, _ = k.Bus().Publish(event.Spec{Subject: "test.after", Kind: event.Kind("test.event"), Actor: "test"})
+		mu.Lock()
+		defer mu.Unlock()
+		return len(seenSeq) > 0
+	})
 	cancel()
 	<-errCh
 

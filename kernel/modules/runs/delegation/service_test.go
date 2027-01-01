@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ type fakeHost struct {
 	haltErr  error
 	corrSeq  int
 
+	eventsMu sync.Mutex // an async child announces from its own goroutine
 	events   []event.Spec
 	journal  []*event.Event
 	steers   map[string]*steer.Control
@@ -89,12 +91,21 @@ func (h *fakeHost) NewCorrelation() string {
 }
 
 func (h *fakeHost) Publish(spec event.Spec) (*event.Event, error) {
+	h.eventsMu.Lock()
 	h.events = append(h.events, spec)
+	h.eventsMu.Unlock()
 	raw, err := json.Marshal(spec.Payload)
 	if err != nil {
 		return nil, err
 	}
 	return &event.Event{Kind: spec.Kind, CorrelationID: spec.CorrelationID, Payload: raw}, nil
+}
+
+// published is a copy of what was published so far.
+func (h *fakeHost) published() []event.Spec {
+	h.eventsMu.Lock()
+	defer h.eventsMu.Unlock()
+	return slices.Clone(h.events)
 }
 
 func (h *fakeHost) RangeJournal(fn func(*event.Event) error, kinds ...event.Kind) error {

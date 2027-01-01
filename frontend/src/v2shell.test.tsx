@@ -227,6 +227,16 @@ describe("the V2 shell", () => {
     expect(screen.getAllByRole("navigation").length).toBe(1);
   });
 
+  it("names the version that runs, and says when this page is older", () => {
+    const build = { agezt: "1.4.2", revision: "0da187388", built: "", build_modified: false };
+    const { rerender } = render(<AppShell {...base} build={build}><div /></AppShell>);
+    expect(screen.getByText("Version 1.4.2 (0da1873)")).toBeTruthy();
+    expect(screen.queryByText(/AGEZT was updated/)).toBeNull();
+    rerender(<AppShell {...base} build={build} outdated><div /></AppShell>);
+    expect(screen.getByText(/AGEZT was updated/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load the new one" })).toBeTruthy();
+  });
+
   it("puts the view body inside the main area", () => {
     render(
       <AppShell {...base}>

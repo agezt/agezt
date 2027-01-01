@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { postAction, getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
+import { useCaughtUp } from "@/app/events/caught-up";
 import { ingestCouncilEvent } from "@/lib/councilStore";
 import { ingestConductorEvent } from "@/lib/conductorStore";
 import { useAlertFeed } from "@/app/alerts";
@@ -24,6 +25,7 @@ import { anyCredentialed } from "@/lib/setup";
 import { AppShell } from "@/components/v2/shell";
 import { CommandPalette as CommandPaletteV2 } from "@/components/v2/command-palette";
 import { LoadingState } from "@/components/ui/v2/page";
+import { PageGuard } from "@/components/v2/page-guard";
 // The V2 Talk surface — the Chat page, the docked chat peek and Jarvis. Voice
 // is a MODE of Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `voice` resolves
 // to Chat rather than to a destination of its own.
@@ -300,7 +302,7 @@ export default function App() {
   // Build provenance (M971): the daemon's semver + git revision, shown in the
   // sidebar footer so it's unambiguous which build is actually running (the
   // semver alone can't distinguish two dev builds).
-  const [build, setBuild] = useState<{ version?: string; revision?: string; built?: string; build_modified?: boolean } | null>(null);
+  const [build, setBuild] = useState<{ agezt?: string; revision?: string; built?: string; build_modified?: boolean } | null>(null);
   // Every roster agent offered as a ⌘K "Open agent" command, so any created
   // agent's identity page is one keystroke away from anywhere (M967).
   const [paletteAgents, setPaletteAgents] = useState<{ slug: string; name?: string; system?: boolean; retired?: boolean }[]>([]);
@@ -321,6 +323,8 @@ export default function App() {
       else if (k === "llm.response") setActiveLlmCount((c) => Math.max(0, c - 1));
     });
   }, [subscribe]);
+  // A call that ended while the stream was away would be counted for ever.
+  useCaughtUp(() => setActiveLlmCount(0));
 
   // Feed council.* events into the module-level council store (M987) from the app
   // level, so a deliberation keeps assembling even when the Council view isn't
@@ -346,6 +350,13 @@ export default function App() {
       .then(setBuild)
       .catch(() => {});
   }, []);
+  // After an update the daemon is new and this page is still the old one.
+  const [outdated, setOutdated] = useState(false);
+  useCaughtUp(() => {
+    getJSON("/api/version")
+      .then((now) => setOutdated(!!build && (now.agezt !== build.agezt || now.revision !== build.revision)))
+      .catch(() => {});
+  });
 
   // Keep the secondary nav list pointed at the active view's section (M974), so
   // navigating (incl. via ⌘K or a deep link) reveals the right item list.
@@ -763,6 +774,7 @@ export default function App() {
       data-view={incidentId ? "incident" : agentSlug ? "agent" : runId ? "run" : active}
       className="view-enter min-h-0 flex-1"
     >
+      <PageGuard>
       <Suspense
         fallback={
           <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
@@ -794,6 +806,7 @@ export default function App() {
           <div className="p-4 text-sm text-ink-muted">No surface is wired for “{active}”.</div>
         )}
       </Suspense>
+      </PageGuard>
     </div>
   );
 
@@ -866,6 +879,7 @@ export default function App() {
         inspectorOpen={inspectorOpen}
         activeLlmCount={activeLlmCount}
         build={build}
+        outdated={outdated}
         onOpenChat={() => setMiniChatOpen((v) => !v)}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}

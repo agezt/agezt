@@ -47,6 +47,8 @@ type fakeNode struct {
 	// observed parallelism.
 	inflight    *atomic.Int32
 	maxInflight *atomic.Int32
+	// together, when set, holds the node until that many have run at once.
+	together int32
 }
 
 func (n *fakeNode) ID() string             { return n.NodeID }
@@ -62,6 +64,9 @@ func (n *fakeNode) Run(ctx context.Context, _ scheduler.Inputs) (scheduler.Resul
 				break
 			}
 		}
+	}
+	for end := time.Now().Add(20 * time.Second); n.together > 0 && n.maxInflight.Load() < n.together && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
 	}
 	if n.Sleep > 0 {
 		select {
@@ -185,20 +190,22 @@ func TestRun_ParallelBranchesRunConcurrently(t *testing.T) {
 	e := scheduler.New(scheduler.Config{Bus: b})
 
 	var inflight, maxIn atomic.Int32
-	mk := func(id string, deps []string) *fakeNode {
+	// a, b and c wait for each other: a fixed sleep is over before the third one starts
+	// when the machine is busy.
+	mk := func(id string, deps []string, together int32) *fakeNode {
 		return &fakeNode{
-			NodeID: id, Deps: deps, Sleep: 50 * time.Millisecond,
+			NodeID: id, Deps: deps, together: together,
 			inflight: &inflight, maxInflight: &maxIn,
 		}
 	}
 	// "root" -> ["a","b","c"] -> "tail"  (3-way fan-out)
 	plan := scheduler.Plan{
 		Nodes: []scheduler.Node{
-			mk("root", nil),
-			mk("a", []string{"root"}),
-			mk("b", []string{"root"}),
-			mk("c", []string{"root"}),
-			mk("tail", []string{"a", "b", "c"}),
+			mk("root", nil, 0),
+			mk("a", []string{"root"}, 3),
+			mk("b", []string{"root"}, 3),
+			mk("c", []string{"root"}, 3),
+			mk("tail", []string{"a", "b", "c"}, 0),
 		},
 		MaxParallel: 4,
 	}

@@ -163,6 +163,9 @@ export interface ChatEngine {
   sendQueuedNow: () => void;
 }
 
+/** What a turn says when its connection broke off; a fetch throws TypeError for that. */
+const LOST = "The connection to AGEZT broke off before the answer was there. The work may have gone on: look under Runs.";
+
 const ChatCtx = createContext<ChatEngine | null>(null);
 
 export function useChat(): ChatEngine {
@@ -232,10 +235,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // busy→idle transition (a prevBusy ref) so a persisted queue does NOT
   // auto-fire on reload — it waits for the next completed run, or a manual send.
   const prevBusyRef = useRef(false);
+  // The last turn ended because AGEZT went away: what waits would be sent to nobody and
+  // be lost one by one, so it stays in the queue.
+  const lostRef = useRef(false);
   useEffect(() => {
     const wasBusy = prevBusyRef.current;
     prevBusyRef.current = busy;
-    if (!wasBusy || busy) return; // only on the busy→idle edge
+    if (!wasBusy || busy || lostRef.current) return; // only on the busy→idle edge
     const q = activeQueue(store);
     if (q.length === 0) return;
     const { front, rest } = dequeueFront(q);
@@ -281,6 +287,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     activeCorrRef.current = null;
+    lostRef.current = false;
+    let settled = false;
     try {
       const persona = activePersona(store).trim();
       await streamRun(
@@ -305,15 +313,22 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             activeCorrRef.current = f.correlation_id;
             setActiveCorr(f.correlation_id);
           }
+          if (f.kind === "done" || f.kind === "error") settled = true;
           updateLastTurn((t) => foldChatFrame(t, f));
         },
         ctrl.signal,
       );
+      // The stream ended and no answer came: AGEZT stopped in the middle of it.
+      if (!settled) {
+        lostRef.current = true;
+        updateLastTurn((t) => (t.status === "streaming" ? { ...t, status: "error", error: LOST } : t));
+      }
     } catch (e) {
       if (ctrl.signal.aborted) {
         updateLastTurn((t) => ({ ...t, status: "error", error: "stopped" }));
       } else {
-        updateLastTurn((t) => ({ ...t, status: "error", error: (e as Error).message }));
+        lostRef.current = e instanceof TypeError;
+        updateLastTurn((t) => ({ ...t, status: "error", error: lostRef.current ? LOST : (e as Error).message }));
       }
     } finally {
       abortRef.current = null;

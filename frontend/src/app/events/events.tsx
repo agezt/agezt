@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { eventsURLAsync } from "@/app/api";
+import { HTTPError, eventsURLAsync } from "@/app/api";
+import { onSignedIn, tellSignedOut } from "@/app/api/signed-out";
 import type {
   JournalGrepResponseEventsItem,
 } from "@/app/api/types.generated";
@@ -24,6 +25,10 @@ export type AgentEvent = {
   payload?: JournalGrepResponseEventsItem["payload"];};
 
 const MAX_FEED = 300;
+
+/** How long the page waits before it opens a lost stream again, doubled each time. */
+const FIRST_WAIT_MS = 500;
+const LONGEST_WAIT_MS = 5_000;
 
 interface EventsCtx {
   events: AgentEvent[];
@@ -56,28 +61,55 @@ export function EventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let src: EventSource | null = null;
-    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wait = FIRST_WAIT_MS;
+    let stopped = false;
+    let asking = false;
 
-    (async () => {
-      const url = await eventsURLAsync();
-      if (cancelled) return;
-      src = new EventSource(url);
-      src.onopen = () => {
+    // A browser gives up for good on a stream that answers with an error, and after a
+    // restart it does: the key in the address is of the last start. So the page opens the
+    // stream again itself, each time with a new key.
+    const again = () => {
+      if (stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void open(), wait);
+      wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+    };
+
+    async function open() {
+      if (stopped || asking || src) return;
+      clearTimeout(timer);
+      asking = true;
+      let url = "";
+      try {
+        url = await eventsURLAsync();
+      } catch (e) {
+        if (!stopped && e instanceof HTTPError && e.status === 401) tellSignedOut();
+      } finally {
+        asking = false;
+      }
+      if (stopped) return;
+      if (!url) return again();
+      const mine = new EventSource(url);
+      src = mine;
+      mine.onopen = () => {
+        wait = FIRST_WAIT_MS;
         setConnected(true);
         // A fresh open starts the staleness clock from zero — a brand-new
         // socket that hasn't seen its first event yet counts as "stale
         // with no signal yet" rather than "live".
         setLastEventAt(null);
       };
-      src.onerror = () => {
+      mine.onerror = () => {
+        // Close it first: two open streams would give every event twice.
+        mine.close();
+        if (src !== mine) return;
+        src = null;
+        // lastEventAt stays: the chip says how long ago the last event was.
         setConnected(false);
-        // Don't clear lastEventAt here: the chip uses the gap between an
-        // old lastEventAt and the moment we noticed the disconnect to
-        // display e.g. "last event 4s ago, link just dropped". Clearing
-        // makes the chip flip straight to "disconnected" which is less
-        // informative.
+        again();
       };
-      src.onmessage = (m) => {
+      mine.onmessage = (m) => {
         let ev: AgentEvent;
         try {
           ev = JSON.parse(m.data) as AgentEvent;
@@ -91,10 +123,22 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         });
         listeners.current.forEach((fn) => fn(ev));
       };
-    })();
+    }
+
+    void open();
+    // Somebody signed in, or the computer has its network back: no reason to wait.
+    const now = () => {
+      wait = FIRST_WAIT_MS;
+      void open();
+    };
+    const off = onSignedIn(now);
+    window.addEventListener("online", now);
 
     return () => {
-      cancelled = true;
+      stopped = true;
+      clearTimeout(timer);
+      off();
+      window.removeEventListener("online", now);
       if (src) src.close();
     };
   }, []);
