@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-hePW80VL.js";import{i as t}from"./react-vendor-CR5VJ85Q.js";import{r as n}from"./events-lDBtZcjz.js";var r=e(t(),1);function i(e){let{connected:t}=n(),i=(0,r.useRef)(e);(0,r.useEffect)(()=>{i.current=e},[e]);let a=(0,r.useRef)(t);(0,r.useEffect)(()=>{t&&!a.current&&i.current(),a.current=t},[t])}export{i as t};
