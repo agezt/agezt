@@ -158,11 +158,21 @@ func (s *Store) MarkSuspendedAll() (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return s.markSuspended(tickets)
+}
+
+func (s *Store) markSuspended(tickets []*Ticket) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
-	for _, t := range tickets {
-		if t.Status == StatusSuspended {
+	for _, listed := range tickets {
+		// As it is now: since the list was made the run may have been cancelled, or have
+		// gone a step further.
+		t, ok, err := s.getLocked(listed.Corr)
+		if err != nil {
+			return n, err
+		}
+		if !ok || t.Status == StatusSuspended {
 			continue
 		}
 		t.Status = StatusSuspended

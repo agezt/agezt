@@ -42,8 +42,8 @@ export function replay(turn: ChatTurn, events: AgentEvent[]): ChatTurn {
     t = foldChatFrame(t, { kind: e.kind ?? "", payload: e.payload as Record<string, unknown> });
     if (e.kind === "task.completed") t = foldChatFrame(t, { kind: "done" });
   }
-  // Words that were only streamed are in no event. They stay until the answer is there.
-  if (t.status === "streaming" && !t.streamedText) {
+  // Words that were only streamed are in no event. They stay unless the answer is there.
+  if (t.status !== "done" && !t.streamedText) {
     const shown = turn.timeline ?? [];
     const has = new Set(shown.map((i) => (i.kind === "tool" ? i.callId : "")));
     t.streamedText = turn.streamedText;

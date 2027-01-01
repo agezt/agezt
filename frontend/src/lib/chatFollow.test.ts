@@ -34,6 +34,10 @@ it("builds the turn again: what was done before the stop, then the answer", () =
   const half = { ...newTurn(), streamedText: "half", timeline: [{ kind: "text" as const, text: "half" }] };
   const on = replay(replay(half, AGAIN), AGAIN);
   expect(on).toMatchObject({ status: "streaming", streamedText: "half" });
+  expect(replay(half, [...AGAIN, e(6, "task.failed", { reason: "max_iters", error: "too long" })])).toMatchObject({
+    status: "error",
+    streamedText: "half",
+  });
   expect(on.timeline).toEqual([{ kind: "text", text: "half" }, { kind: "tool", callId: "c1" }]);
 });
 
