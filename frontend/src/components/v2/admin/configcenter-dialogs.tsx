@@ -25,6 +25,7 @@ import {
   type ValueEntry,
 } from "@/lib/configcenter";
 import { FieldRow, type ConfigToastFn } from "./configcenter-field";
+import { TunnelState } from "./tunnel-state";
 
 // The shared item draws its ring only when it is chosen, so the empty ring is drawn here.
 const RADIO = "mt-0.5 size-4 shrink-0 justify-center rounded-full border border-line-control [&>span]:border-0";
@@ -48,6 +49,7 @@ export function QuickConfigDialog({ action, values, onSaved, toast, onClose }: Q
           </div>
         </DialogHeader>
         <DialogBody>
+          {action.id === "external" && <TunnelState toast={toast} />}
           <ul aria-label={action.title} className="divide-y divide-line-subtle">
             {action.fields.map((field) => (
               <FieldRow key={field.env} field={field} entry={values[field.env]} onSaved={onSaved} toast={toast} />

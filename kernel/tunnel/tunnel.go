@@ -16,14 +16,16 @@
 package tunnel
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"fmt"
-	"io"
+	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
@@ -40,32 +42,59 @@ type Config struct {
 	// TargetURL is the local service to expose, e.g. http://127.0.0.1:8787.
 	// Required for a preset; the presets insert it into the command.
 	TargetURL string
-	// OnURL, if set, is called each time a new public URL is discovered (e.g. to
-	// log it). May be called from the supervisor goroutine.
-	OnURL func(string)
+	// OnURL, if set, is called each time a new public address is discovered.
+	OnURL func(Address)
+	// OnProblem, if set, is called when the tunnel stops working or does not come
+	// up: once until it works again, not for each attempt.
+	OnProblem func(string)
+}
+
+// Address is where the tunnel says it can be reached.
+type Address struct {
+	URL string
+	// Guessed says that an own command printed it. It may be a link to a web site, or
+	// come from somebody's request, so nothing secret belongs into it.
+	Guessed bool
+}
+
+// Status is how the tunnel does at the moment. Without an address and a problem it is
+// starting, or its program does not say where it can be reached.
+type Status struct {
+	Address
+	Problem string
 }
 
 // Tunnel supervises a tunnel subprocess and exposes the public URL it advertises.
 type Tunnel struct {
-	cmd   []string
-	run   runFunc
-	onURL func(string)
+	cmd       []string
+	provider  string // "" for an own command
+	run       runFunc
+	onURL     func(Address)
+	onProblem func(string)
 
-	mu  sync.RWMutex
-	url string
+	mu      sync.Mutex
+	addr    Address
+	known   bool // addr is on a domain for tunnels
+	problem string
+	told    bool          // the problem, since it last worked
+	started time.Time     // the current run
+	output  *sandbox.Tail // of the current run
 }
 
 // runFunc runs name+args until the process exits (or ctx is cancelled), calling
-// onLine for every line the process writes to stdout or stderr. Injectable so
-// tests drive the supervisor without a real subprocess.
+// onLine for every line the process writes to stdout or stderr, one at a time.
+// Injectable so tests drive the supervisor without a real subprocess.
 type runFunc func(ctx context.Context, name string, args []string, onLine func(string)) error
 
 // supervisor backoff bounds.
 const (
 	minBackoff    = 1 * time.Second
-	maxBackoff    = 30 * time.Second
+	maxBackoff    = 2 * time.Minute  // the services refuse who asks too often
 	healthyUptime = 30 * time.Second // a run lasting this long resets the backoff
 )
+
+// addressWithin is how long a preset may take to say its address.
+var addressWithin = 30 * time.Second
 
 // New builds a Tunnel from cfg. It resolves the command (explicit Command, or a
 // provider preset around TargetURL) and errors if neither is usable.
@@ -74,63 +103,164 @@ func New(cfg Config) (*Tunnel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tunnel{cmd: cmd, run: execRun, onURL: cfg.OnURL}, nil
+	t := &Tunnel{cmd: cmd, run: execRun, onURL: cfg.OnURL, onProblem: cfg.OnProblem}
+	if len(cfg.Command) == 0 {
+		t.provider = cmd[0]
+	}
+	return t, nil
 }
 
-// URL returns the public URL the tunnel currently advertises, or "" before one is
-// discovered (or while the process is down).
-func (t *Tunnel) URL() string {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.url
-}
-
-func (t *Tunnel) setURL(u string) {
+// Status reports the current address, or what is wrong.
+func (t *Tunnel) Status() Status {
 	t.mu.Lock()
-	t.url = u
+	defer t.mu.Unlock()
+	return Status{Address: t.addr, Problem: t.problem}
+}
+
+// line takes one line of the program's output. It reports whether the program should be
+// started again.
+func (t *Tunnel) line(s string) (again bool) {
+	_, _ = t.output.Write([]byte(s + "\n"))
+	// A Quick Tunnel that Cloudflare has forgotten, such as while the computer slept,
+	// never comes back, but cloudflared goes on trying.
+	if t.provider == "cloudflared" && strings.Contains(s, "Register tunnel error from server side") && strings.Contains(s, "Unauthorized") {
+		return true
+	}
+	at, known := findAddress(t.provider, s)
+	found := Address{URL: at, Guessed: t.provider == ""}
+	t.mu.Lock()
+	// The first one counts: later lines tell of requests, which hold what others wrote.
+	// Only while it starts, a link to a web site may come before the address.
+	starting := nowFunc().Sub(t.started) < addressWithin
+	fresh := at != "" && at != t.addr.URL &&
+		(t.addr.URL == "" || known && !t.known && starting || t.provider == "ngrok" && ngrokStarted(s))
+	if fresh {
+		t.addr, t.known, t.problem, t.told = found, known, "", false
+	}
 	t.mu.Unlock()
+	if fresh && t.onURL != nil {
+		t.onURL(found)
+	}
+	return false
+}
+
+// fail notes what is wrong, with what the program said last. unlessFound leaves it if an
+// address is known by now.
+func (t *Tunnel) fail(what string, unlessFound bool) {
+	if said := lastWords(t.output); said != "" {
+		what += ": " + said
+	}
+	t.mu.Lock()
+	if unlessFound && t.addr.URL != "" {
+		t.mu.Unlock()
+		return
+	}
+	t.addr, t.known, t.problem = Address{}, false, what
+	tell := !t.told && t.onProblem != nil
+	t.told = true
+	t.mu.Unlock()
+	if tell {
+		t.onProblem(what)
+	}
 }
 
 // Start supervises the tunnel until ctx is cancelled: it (re)spawns the binary,
 // captures the public URL from its output, and restarts it with capped
-// exponential backoff if it exits unexpectedly. Returns when ctx is done.
+// exponential backoff if it exits unexpectedly. Returns when ctx is done and the
+// program has ended.
 func (t *Tunnel) Start(ctx context.Context) {
 	backoff := minBackoff
-	for {
-		if ctx.Err() != nil {
-			return
-		}
+	for ctx.Err() == nil {
 		start := nowFunc()
-		// While a run is live, the first URL line we see wins until the process
-		// exits; a restart re-discovers it (it may change across reconnects).
-		_ = t.run(ctx, t.cmd[0], t.cmd[1:], func(line string) {
-			if u := extractURL(line); u != "" && t.URL() == "" {
-				t.setURL(u)
-				if t.onURL != nil {
-					t.onURL(u)
-				}
-			}
-		})
-		// The process exited (or ctx cancelled). Drop the stale URL.
-		t.setURL("")
+		t.runOnce(ctx)
 		if ctx.Err() != nil {
-			return
+			break
 		}
 		if nowFunc().Sub(start) >= healthyUptime {
 			backoff = minBackoff // it ran a healthy while; treat the drop as fresh
 		}
 		select {
 		case <-ctx.Done():
-			return
 		case <-afterFunc(backoff):
 		}
-		if backoff < maxBackoff {
-			backoff *= 2
-			if backoff > maxBackoff {
-				backoff = maxBackoff
+		backoff = min(backoff*2, maxBackoff)
+	}
+	t.mu.Lock()
+	t.addr, t.problem = Address{}, ""
+	t.mu.Unlock()
+}
+
+func (t *Tunnel) runOnce(ctx context.Context) {
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	t.output, t.started = &sandbox.Tail{}, nowFunc()
+	if t.provider != "" { // an own command may never say an address
+		waited := make(chan struct{})
+		late := time.AfterFunc(addressWithin, func() {
+			defer close(waited)
+			if run.Err() == nil {
+				t.fail("no address yet", true)
 			}
+		})
+		defer func() {
+			if !late.Stop() {
+				<-waited
+			}
+		}()
+	}
+	err := t.run(run, t.cmd[0], t.cmd[1:], func(s string) {
+		if t.line(s) {
+			stop()
+		}
+	})
+	if ctx.Err() != nil {
+		return
+	}
+	stop()
+	what := t.cmd[0] + " is not running"
+	if err != nil {
+		what += " (" + err.Error() + ")"
+	}
+	t.fail(what, false)
+}
+
+// secretVars are what the tunnel programs get of the daemon's secrets.
+var secretVars = []string{"NGROK_AUTHTOKEN", "TUNNEL_TOKEN", "TUNNEL_ORIGIN_CERT"}
+
+var (
+	query    = regexp.MustCompile(`([?&][A-Za-z_]+=)[^\s"'&]+`)
+	longHex  = regexp.MustCompile(`[0-9a-fA-F]{32,}`) // the tokens of the console
+	longWord = regexp.MustCompile(`[A-Za-z0-9_=-]{20,}`)
+)
+
+// withoutKeys hides what may let somebody in: ngrok repeats a wrong authtoken, and the
+// address of a request may hold the token of the console.
+func withoutKeys(s string) string {
+	s = query.ReplaceAllString(s, "$1(hidden)")
+	s = longHex.ReplaceAllString(s, "(hidden)")
+	return longWord.ReplaceAllStringFunc(s, func(w string) string {
+		if strings.ContainsFunc(w, unicode.IsDigit) && strings.ContainsFunc(w, unicode.IsUpper) && strings.ContainsFunc(w, unicode.IsLower) {
+			return "(hidden)"
+		}
+		return w
+	})
+}
+
+// lastWords is the end of the output as one line, without the secrets in it.
+func lastWords(out *sandbox.Tail) string {
+	secrets := map[string]string{}
+	for _, name := range secretVars {
+		if v := os.Getenv(name); v != "" {
+			secrets[name] = v
 		}
 	}
+	text := out.Text(secrets)
+	if _, whole, found := strings.Cut(text, " "); found && len(text) > 900 {
+		text = whole // the first word may be the end of a key that was cut
+	}
+	return strings.Join(strings.FieldsFunc(withoutKeys(text), func(r rune) bool {
+		return unicode.IsSpace(r) || !unicode.IsPrint(r)
+	}), " ")
 }
 
 // nowFunc and afterFunc are time.Now / time.After, overridable so tests exercise
@@ -201,66 +331,117 @@ func stripScheme(u string) string {
 // urlRe matches an https URL up to the first whitespace/quote/bracket.
 var urlRe = regexp.MustCompile(`https://[^\s"'<>|]+`)
 
-// extractURL pulls the public tunnel URL out of one output line. It prefers a URL
-// on a known tunnel domain (so a provider's banner link to its own docs isn't
-// mistaken for the tunnel), falling back to the first https URL on the line.
-func extractURL(line string) string {
-	matches := urlRe.FindAllString(line, -1)
-	if len(matches) == 0 {
-		return ""
-	}
-	clean := func(s string) string { return strings.TrimRight(s, ".,);]") }
-	for _, m := range matches {
-		l := strings.ToLower(m)
-		if strings.Contains(l, "trycloudflare.com") ||
-			strings.Contains(l, "cfargotunnel.com") ||
-			strings.Contains(l, "ngrok.io") ||
-			strings.Contains(l, "ngrok-free.app") ||
-			strings.Contains(l, "ngrok.app") ||
-			strings.Contains(l, "ngrok.dev") ||
-			strings.Contains(l, "ts.net") {
-			return clean(m)
-		}
-	}
-	// A provider-docs/banner URL is unlikely to be the FIRST token on a URL line,
-	// but if no known domain matched (a custom binary), the first https is our best
-	// signal.
-	return clean(matches[0])
+// domains are where the services put tunnels, by the program of the preset.
+var domains = map[string][]string{
+	"cloudflared": {"trycloudflare.com"},
+	"ngrok":       {"ngrok.io", "ngrok.app", "ngrok.dev", "ngrok.pizza", "ngrok-free.app", "ngrok-free.dev", "ngrok-free.pizza"},
+	"tailscale":   {"ts.net"},
+	"":            {"loca.lt", "lhr.life", "serveo.net", "devtunnels.ms"}, // only by an own command
 }
 
-// execRun is the production runFunc: it spawns the binary, scans its merged
-// stdout+stderr line by line, and tears the whole process tree down when ctx is
-// cancelled (cloudflared/ngrok/tailscale are well-behaved, but a process-group
-// kill is correct and cheap).
+// notTunnels are the addresses at which the services themselves can be reached.
+var notTunnels = []string{"api.trycloudflare.com", "cloudflare.com", "ngrok.com", "tailscale.com", "localhost.run", "github.com"}
+
+// ngrokStarted reports the line in which ngrok says its address, also if the domain is
+// one's own.
+func ngrokStarted(line string) bool { return strings.Contains(line, `msg="started tunnel"`) }
+
+// findAddress finds the public address of the tunnel in one line of its program's output,
+// without a path; known says that it is on a domain for tunnels. All of these programs
+// also print links to terms, help and sign-up pages, so a preset is only believed on a
+// domain of its service.
+func findAddress(provider, line string) (address string, known bool) {
+	if strings.Contains(line, "dest=") { // how cloudflared tells of a request
+		return "", false
+	}
+	for _, i := range urlRe.FindAllStringIndex(line, -1) {
+		if i[0] > 0 && line[i[0]-1] == '/' { // in the path of a request
+			continue
+		}
+		m := line[i[0]:i[1]]
+		u, err := url.Parse(strings.TrimRight(m, ".,);]"))
+		if err != nil || u.Host == "" || within(u.Hostname(), notTunnels) {
+			continue
+		}
+		at := "https://" + u.Host
+		if provider == "ngrok" && ngrokStarted(line) {
+			return at, true
+		}
+		for program, names := range domains {
+			if (provider == "" || provider == program) && within(u.Hostname(), names) {
+				return at, true
+			}
+		}
+		if provider == "" && address == "" {
+			address = at
+		}
+	}
+	return address, false
+}
+
+// within reports whether host is one of names or below one.
+func within(host string, names []string) bool {
+	host = strings.ToLower(host)
+	for _, name := range names {
+		if host == name || strings.HasSuffix(host, "."+name) {
+			return true
+		}
+	}
+	return false
+}
+
+// execRun is the production runFunc: it spawns the binary, reads its merged
+// stdout+stderr line by line, and ends it with everything it started when ctx is
+// cancelled or this process ends.
 func execRun(ctx context.Context, name string, args []string, onLine func(string)) error {
 	cmd := sandbox.CommandContext(ctx, name, args...)
 	// The tunnel binary gets its own credential variables and nothing else
 	// secret-shaped from the daemon.
-	cmd.Env = sandbox.HelperEnv("NGROK_AUTHTOKEN", "TUNNEL_TOKEN", "TUNNEL_ORIGIN_CERT")
-	setProcessGroup(cmd)
-	cmd.Cancel = func() error { killProcessTree(cmd); return nil }
+	cmd.Env = sandbox.HelperEnv(secretVars...)
+	cmd.Cancel = func() error { sandbox.KillTree(cmd); return nil }
+	// A program that it started may keep the output open.
 	cmd.WaitDelay = 5 * time.Second
-
-	// cmd is fresh, not started, and has no Stdout/Stderr writer configured;
-	// under those invariants both pipe calls are guaranteed to succeed.
-	stdout, _ := cmd.StdoutPipe()
-	stderr, _ := cmd.StderrPipe()
-	if err := cmd.Start(); err != nil {
+	out := &lines{each: onLine}
+	cmd.Stdout, cmd.Stderr = out, out
+	end, err := sandbox.StartTied(cmd)
+	if err != nil {
 		return err
 	}
-	var wg sync.WaitGroup
-	scan := func(r io.Reader) {
-		defer wg.Done()
-		sc := bufio.NewScanner(r)
-		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-		for sc.Scan() {
-			onLine(sc.Text())
+	defer end()
+	err = cmd.Wait()
+	out.flush()
+	return err
+}
+
+// maxLine is how much of a line is kept.
+const maxLine = 64 << 10
+
+// lines hands on what is written to it line by line.
+type lines struct {
+	each func(string)
+	buf  []byte
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	n := len(p)
+	for {
+		i := bytes.IndexByte(p, '\n')
+		part := p
+		if i >= 0 {
+			part = p[:i]
 		}
-		_ = sc.Err() // best-effort line capture; cmd.Wait() carries the real error
+		l.buf = append(l.buf, part[:min(len(part), maxLine-len(l.buf))]...)
+		if i < 0 {
+			return n, nil
+		}
+		l.flush()
+		p = p[i+1:]
 	}
-	wg.Add(2)
-	go scan(stdout)
-	go scan(stderr)
-	wg.Wait()
-	return cmd.Wait()
+}
+
+func (l *lines) flush() {
+	if len(l.buf) > 0 {
+		l.each(string(l.buf))
+	}
+	l.buf = l.buf[:0]
 }

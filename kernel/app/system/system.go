@@ -33,6 +33,19 @@ type ChannelInfo struct {
 	Allowlist int    `json:"allowlist"`
 }
 
+// TunnelInfo is how the tunnel to the outside does. Without URL and Problem it is starting,
+// or its program does not say where it can be reached.
+type TunnelInfo struct {
+	Service    string `json:"service"`
+	Target     string `json:"target,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Guessed    bool   `json:"guessed,omitempty"` // an own command printed it
+	Problem    string `json:"problem,omitempty"`
+	Console    bool   `json:"console,omitempty"`     // it leads to the web console
+	NoPassword bool   `json:"no_password,omitempty"` // it opens a console without a password
+	NeedsToken bool   `json:"needs_token,omitempty"` // the password alone does not open it
+}
+
 type Service struct {
 	ports        Ports
 	tenants      TenantCounter
@@ -40,6 +53,7 @@ type Service struct {
 	channels     []ChannelInfo
 	credChain    string
 	elsewhere    func() int
+	tunnel       func() *TunnelInfo
 }
 
 // New binds current daemon metadata without depending on a transport server.
@@ -55,6 +69,12 @@ func New(ports Ports, tenants TenantCounter, bindings []HTTPBinding, channels []
 // to the count the operator is shown.
 func (s *Service) WithWaiting(elsewhere func() int) *Service {
 	s.elsewhere = elsewhere
+	return s
+}
+
+// WithTunnel adds how the tunnel does; nil says that there is none.
+func (s *Service) WithTunnel(tunnel func() *TunnelInfo) *Service {
+	s.tunnel = tunnel
 	return s
 }
 
@@ -201,6 +221,9 @@ func (s *Service) Status(_ context.Context, _ StatusInput) (StatusOutput, error)
 		result.Channels = append([]ChannelInfo(nil), s.channels...)
 	}
 	result.CredChain = s.credChain
+	if s.tunnel != nil {
+		result.Tunnel = s.tunnel()
+	}
 
 	return result, nil
 }

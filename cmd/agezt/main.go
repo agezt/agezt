@@ -1199,7 +1199,9 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		pulseWatch     lateHolder[controlplane.PulseObservers]
 		liveSender     lateHolder[controlplane.ChannelSender]
 		standingRunner lateHolder[controlplane.StandingFirer]
+		publicTunnel   lateHolder[*openTunnel]
 	)
+	defer func() { publicTunnel.get().close(stdout) }()
 
 	// The agent-repair surface (the overseer's kernel source). The daemon owns
 	// the wiring: the control plane and the self-repair module both ASK for a
@@ -1251,6 +1253,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		Observers:    pulseWatch.get,
 		ChannelSend:  liveSender.get,
 		StandingFire: standingRunner.get,
+		Tunnel:       func() *controlplane.TunnelInfo { return publicTunnel.get().info() },
 	})
 	cancelOnDisconnectDesc := "disabled (set " + brand.EnvPrefix + "CANCEL_ON_DISCONNECT=on)"
 	if cancelOnDisconnect {
@@ -1433,8 +1436,11 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// API) through a supervised cloudflared/ngrok/tailscale/custom binary.
 	// Off unless AGEZT_TUNNEL or AGEZT_TUNNEL_CMD is set; the operator opts in
 	// explicitly since this makes the service publicly reachable.
-	if tunDesc := buildTunnel(ctx, stdout, webSurface); tunDesc != "" {
-		fmt.Fprintf(stdout, "  tunnel           : %s\n", tunDesc)
+	if tun := buildTunnel(ctx, stdout, webSurface); tun != nil {
+		publicTunnel.set(tun)
+		if tun.desc != "" {
+			fmt.Fprintf(stdout, "  tunnel           : %s\n", tun.desc)
+		}
 	} else {
 		fmt.Fprintf(details, "  tunnel           : disabled (set AGEZT_TUNNEL=cloudflare|ngrok|tailscale|tailscale-funnel or AGEZT_TUNNEL_CMD)\n")
 	}
@@ -1833,7 +1839,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// with the new binary; if the update failed the daemon stays running —
 	// fail-safe: human must investigate.
 	if updateSvc != nil && updateSvc.CheckInterval() > 0 {
-		go startUpdateChecker(ctx, k, updateSvc, stdout, stderr)
+		go startUpdateChecker(ctx, k, updateSvc, func() { publicTunnel.get().close(stdout) }, stdout, stderr)
 		fmt.Fprintf(details, "  auto-update      : enabled (check every %s)\n", updateSvc.CheckInterval())
 	} else if updateSvc != nil {
 		fmt.Fprintf(details, "  auto-update      : check-only (set AGEZT_UPDATE_CHECK_INTERVAL to enable auto-apply)\n")

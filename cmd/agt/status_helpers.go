@@ -5,6 +5,8 @@ package main
 //             god-file refactor (#81). Public API unchanged.
 
 import (
+	"fmt"
+
 	"github.com/agezt/agezt/cmd/agt/format"
 )
 
@@ -20,3 +22,20 @@ func intOfStatus(v any) int64 {
 	return 0
 }
 func fmtUptime(secs int64) string { return format.Uptime(secs) }
+
+// tunnelLine says where the tunnel leads, or what is wrong with it.
+func tunnelLine(tun map[string]any) string {
+	service, _ := tun["service"].(string)
+	url, _ := tun["url"].(string)
+	problem, _ := tun["problem"].(string)
+	guessed, _ := tun["guessed"].(bool)
+	switch {
+	case problem != "":
+		return fmt.Sprintf("NOT WORKING (%s): %s", service, problem)
+	case url == "":
+		return service + ", has not said its address yet"
+	case guessed:
+		return fmt.Sprintf("%s (%s; its command printed this, so look before you open it)", url, service)
+	}
+	return fmt.Sprintf("%s (%s)", url, service)
+}

@@ -82,25 +82,37 @@ func checkModelReadiness(status map[string]any, warningsOf func(string) ([]strin
 
 func checkExposure(status map[string]any) Check {
 	const name = "network exposure"
-	servers, _ := status["http_servers"].([]any)
-	if len(servers) == 0 {
-		return Pass(name, "only programs on this computer can reach AGEZT")
-	}
-	var exposed []string
-	for _, raw := range servers {
+	var exposed, wrong, hints []string
+	for _, raw := range list(status["http_servers"]) {
 		m, _ := raw.(map[string]any)
 		if lb, _ := m["loopback"].(bool); !lb {
-			n, _ := m["name"].(string)
-			a, _ := m["addr"].(string)
-			exposed = append(exposed, fmt.Sprintf("%s (%s)", n, a))
+			exposed = append(exposed, fmt.Sprintf("%s (%s)", text(m["name"]), text(m["addr"])))
 		}
 	}
 	if len(exposed) > 0 {
-		return Warn(name,
-			"other computers can reach "+strings.Join(exposed, ", "),
-			"whoever gets the token or password can give your agents orders; listen on 127.0.0.1 and put an HTTPS proxy in front, or close the port in the firewall")
+		wrong = append(wrong, "other computers can reach "+strings.Join(exposed, ", "))
+		hints = append(hints, "whoever gets the token or password can give your agents orders; listen on 127.0.0.1 and put an HTTPS proxy in front, or close the port in the firewall")
 	}
-	return Pass(name, "only programs on this computer can reach AGEZT")
+	tun, _ := status["tunnel"].(map[string]any)
+	url, problem := text(tun["url"]), text(tun["problem"])
+	open, _ := tun["no_password"].(bool)
+	fine := "only programs on this computer can reach AGEZT"
+	switch {
+	case problem != "":
+		wrong = append(wrong, "the tunnel does not work: "+problem)
+		hints = append(hints, "look at Tunnel / External Access in the settings, or empty it there if you do not need it")
+	case url != "" && open:
+		wrong = append(wrong, "the console can be reached at "+url+" and has no password")
+		hints = append(hints, "set one with `agt web password set`")
+	case url != "":
+		fine = "AGEZT can be reached at " + url + ", through the tunnel"
+	case tun != nil:
+		fine = "a tunnel is open, but its program does not say at which address"
+	}
+	if len(wrong) > 0 {
+		return Warn(name, strings.Join(wrong, "; "), strings.Join(hints, "; "))
+	}
+	return Pass(name, fine)
 }
 
 func budgetCheckFromBudget(res map[string]any) Check {

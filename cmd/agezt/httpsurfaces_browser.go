@@ -53,14 +53,3 @@ func webAllowedHosts(bindAddr string) []string {
 	}
 	return hosts
 }
-
-// buildTunnel starts a tunnel to a local HTTP service when AGEZT_TUNNEL
-// (cloudflare/cloudflared|ngrok|tailscale|tailscale-funnel) or AGEZT_TUNNEL_CMD
-// (a custom command) is set. It targets AGEZT_TUNNEL_TARGET, else the live Web
-// UI listener, else the REST addr. The supervised binary's remote URL is printed
-// to the daemon log once it connects. Returns "" (disabled) when no tunnel is
-// configured.
-//
-//	AGEZT_TUNNEL         provider preset: cloudflare/cloudflared | ngrok | tailscale | tailscale-funnel
-//	AGEZT_TUNNEL_CMD     explicit command (whitespace-split), overrides the preset
-//	AGEZT_TUNNEL_TARGET  local URL to expose (default: the Web UI, else REST, addr)

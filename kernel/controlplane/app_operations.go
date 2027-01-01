@@ -838,7 +838,9 @@ var lifecycleOperations = func() []app.Operation {
 }()
 
 var systemOperations = func() []app.Operation {
-	ops, err := system.Operations(func(ctx context.Context) *system.Service { return ctx.Value(systemHostKey{}).(*Server).systemService() })
+	ops, err := system.Operations(func(ctx context.Context) *system.Service {
+		return ctx.Value(systemHostKey{}).(*Server).systemService(ctx)
+	})
 	if err != nil {
 		panic(err)
 	}

@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/httpserver"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -30,13 +31,21 @@ import (
 // guaranteed consistent. Returns a banner description (the tokenized URL), or
 // "" when disabled.
 type webUISurface struct {
-	desc           string
-	localURL       string
-	token          string
-	passwordOn     bool
-	passwordStrict bool
-	allowHost      func(string)
+	desc     string
+	localURL string
+	token    string
+	password func() string
+	strict   func() bool
+	// allowHost makes the console answer to host, and ask for token and password from
+	// then on, unless the owner decided about that.
+	allowHost func(host string)
 }
+
+func (w webUISurface) hasPassword() bool { return w.password != nil && w.password() != "" }
+func (w webUISurface) isStrict() bool    { return w.strict != nil && w.strict() }
+
+// needsToken says that the password alone does not open it.
+func (w webUISurface) needsToken() bool { return !w.hasPassword() || w.isStrict() }
 
 //	AGEZT_WEB_ADDR  host:port to serve on; UNSET = ON at 127.0.0.1:8787.
 //	                Set an explicit opt-out keyword ("off") to disable it —
@@ -148,13 +157,7 @@ func buildWebUI(ctx context.Context, k *kernelruntime.Kernel, baseDir string, st
 	// beyond loopback believed they had "token AND password" and silently got
 	// "token OR password" — password alone then opened /api/run, /api/files/*
 	// and /api/config/set.
-	if raw, ok := os.LookupEnv(brand.EnvPrefix + "WEB_PASSWORD_STRICT"); ok {
-		wsrv.SetPasswordStrict(strings.EqualFold(strings.TrimSpace(raw), "on"))
-	}
-	// Read the EFFECTIVE value back rather than re-deriving it from the env —
-	// re-deriving is exactly what went wrong above. It feeds the boot banner and
-	// the tunnel URL decision.
-	passwordStrict := wsrv.PasswordStrict()
+	ownersStrictness(wsrv)
 	passwordOn := webPassword() != ""
 	// Wire speech-to-text for the chat mic button (M689) and the console Voice
 	// mode. Prefer the runtime voice adapter so native providers (ElevenLabs /
@@ -209,11 +212,22 @@ func buildWebUI(ctx context.Context, k *kernelruntime.Kernel, baseDir string, st
 		}
 	}
 	return webUISurface{
-		desc:           desc,
-		localURL:       localURL,
-		token:          token,
-		passwordOn:     passwordOn,
-		passwordStrict: passwordStrict,
-		allowHost:      func(host string) { wsrv.SetAllowedHosts(host) },
+		desc:     desc,
+		localURL: localURL,
+		token:    token,
+		password: webPassword,
+		strict:   wsrv.PasswordStrict,
+		allowHost: func(host string) {
+			wsrv.SetAllowedHosts(host)
+			ownersStrictness(wsrv)
+		},
+	}
+}
+
+// ownersStrictness applies what the owner decided about asking for token and password.
+// Another word than on and off changes nothing: it must not open a door.
+func ownersStrictness(w *webui.Server) {
+	if raw := os.Getenv(brand.EnvPrefix + "WEB_PASSWORD_STRICT"); strutil.IsOn(raw) || strutil.IsOff(raw) {
+		w.SetPasswordStrict(strutil.IsOn(raw))
 	}
 }

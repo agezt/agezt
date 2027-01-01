@@ -3,7 +3,7 @@
 package main
 
 // WebUI tunnel: buildTunnel + the tunnel target / public URL helpers
-// (tunnelTargetFromEnv, sameURLTarget, publicURLHost, tunnelPublicURL,
+// (tunnelTargetFromEnv, sameURLTarget, publicURLHost, tunnelNotice,
 // urlWithToken, addrToURL). Carved out of httpsurfaces.go during the
 // Day 161 god-file split.
 // Public API unchanged.
@@ -15,61 +15,148 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/kernel/contract/pluginapi"
+	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/tunnel"
 )
 
-func buildTunnel(ctx context.Context, stdout io.Writer, web webUISurface) string {
+// openTunnel is the tunnel that this daemon keeps open.
+type openTunnel struct {
+	desc   string // for the start banner
+	status func() *controlplane.TunnelInfo
+	stop   func()
+	closed chan struct{} // the program is gone
+}
+
+// info is nil when there is no tunnel.
+func (t *openTunnel) info() *controlplane.TunnelInfo {
+	if t == nil {
+		return nil
+	}
+	return t.status()
+}
+
+// close ends the tunnel. The program must not outlive this one: it leaves the port open to
+// everybody.
+func (t *openTunnel) close(stdout io.Writer) {
+	if t == nil {
+		return
+	}
+	t.stop()
+	select {
+	case <-t.closed:
+	case <-time.After(10 * time.Second):
+		fmt.Fprintf(stdout, "  tunnel: its program did not end\n")
+	}
+}
+
+// buildTunnel starts it; nil means that none is wanted.
+//
+//	AGEZT_TUNNEL         provider preset: cloudflare/cloudflared | ngrok | tailscale | tailscale-funnel
+//	AGEZT_TUNNEL_CMD     explicit command (quotes keep blanks), overrides the preset
+//	AGEZT_TUNNEL_TARGET  local URL to expose (default: the Web UI, else REST, addr)
+func buildTunnel(ctx context.Context, stdout io.Writer, web webUISurface) *openTunnel {
 	provider := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TUNNEL"))
 	cmdStr := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TUNNEL_CMD"))
 	if provider == "" && cmdStr == "" {
-		return ""
+		return nil
 	}
 
 	target := tunnelTargetFromEnv(web)
 	targetsWebUI := target != "" && sameURLTarget(target, web.localURL)
+	service := provider
+	if cmdStr != "" {
+		service = "custom command"
+	}
 
 	cfg := tunnel.Config{
 		Provider:  provider,
 		TargetURL: target,
-		OnURL: func(u string) {
-			if targetsWebUI && web.allowHost != nil {
-				if h := publicURLHost(u); h != "" {
-					web.allowHost(h)
-				}
-			}
-			public := tunnelPublicURL(u, web, targetsWebUI)
-			fmt.Fprintf(stdout, "  tunnel URL       : %s  [the service is now reachable through the tunnel]\n", public)
-			if targetsWebUI && web.passwordOn && web.passwordStrict {
-				fmt.Fprintf(stdout, "  tunnel auth      : Web UI password strict mode is enabled; public host was allowlisted and token+password are required\n")
-			} else if targetsWebUI && web.passwordOn {
-				fmt.Fprintf(stdout, "  tunnel auth      : Web UI password is enabled; public URL opens password login and host was allowlisted automatically\n")
-			} else if targetsWebUI {
-				fmt.Fprintf(stdout, "  tunnel auth      : WARNING Web UI password is not set; access is token-only\n")
-			}
+		OnURL: func(found tunnel.Address) {
+			fmt.Fprint(stdout, tunnelNotice(found, web, targetsWebUI))
+		},
+		OnProblem: func(problem string) {
+			fmt.Fprintf(stdout, "  tunnel           : not working: %s  [it is tried again until it works]\n", problem)
 		},
 	}
-	if cmdStr != "" {
-		cfg.Command = strings.Fields(cmdStr)
+	info := func() controlplane.TunnelInfo {
+		return controlplane.TunnelInfo{Service: service, Target: target, Console: targetsWebUI, NoPassword: targetsWebUI && !web.hasPassword(),
+			NeedsToken: targetsWebUI && web.needsToken()}
 	}
-
+	refused := func(err error) *openTunnel {
+		// It is still shown in `agt status`: somebody waits for it.
+		fmt.Fprintf(stdout, "  tunnel           : disabled (%v)\n", err)
+		closed := make(chan struct{})
+		close(closed)
+		return &openTunnel{stop: func() {}, closed: closed, status: func() *controlplane.TunnelInfo {
+			now := info()
+			now.Problem = err.Error()
+			return &now
+		}}
+	}
+	if cmdStr != "" {
+		var err error
+		if cfg.Command, err = pluginapi.SplitCommand(cmdStr); err != nil {
+			return refused(fmt.Errorf("%sTUNNEL_CMD: %w", brand.EnvPrefix, err))
+		}
+	}
 	tun, err := tunnel.New(cfg)
 	if err != nil {
-		fmt.Fprintf(stdout, "  tunnel           : disabled (%v)\n", err)
-		return ""
+		return refused(err)
 	}
-	go tun.Start(ctx)
+	ctx, stop := context.WithCancel(ctx)
+	opened := &openTunnel{stop: stop, closed: make(chan struct{}), status: func() *controlplane.TunnelInfo {
+		now, st := info(), tun.Status()
+		now.URL, now.Guessed, now.Problem = st.URL, st.Guessed, st.Problem
+		return &now
+	}}
+	go func() {
+		defer close(opened.closed)
+		tun.Start(ctx)
+	}()
 
-	what := "custom command"
-	if cmdStr == "" {
-		what = provider
-	}
-	desc := fmt.Sprintf("%s → exposing %s (public URL prints here once connected)", what, target)
+	opened.desc = fmt.Sprintf("%s → exposing %s (the address prints here once connected; also in `%s status`)", service, target, brand.CLI)
 	if target == "" {
-		desc = fmt.Sprintf("%s (custom command; no local target derived)", what)
+		opened.desc = fmt.Sprintf("%s (no local target derived)", service)
 	}
-	return desc
+	return opened
+}
+
+// tunnelNotice lets the console answer to a new address, and is what the log says of it.
+func tunnelNotice(found tunnel.Address, web webUISurface, targetsWebUI bool) string {
+	if !targetsWebUI {
+		return fmt.Sprintf("  tunnel URL       : %s  [the service is now reachable through the tunnel]\n", found.URL)
+	}
+	if web.allowHost != nil {
+		if h := publicURLHost(found.URL); h != "" {
+			web.allowHost(h)
+		}
+	}
+	password, strict := web.hasPassword(), web.isStrict() // allowHost may have made it strict
+	public := found.URL
+	needsToken := web.needsToken()
+	if needsToken && !found.Guessed {
+		public = urlWithToken(found.URL, web.token)
+	}
+	out := fmt.Sprintf("  tunnel URL       : %s  [the service is now reachable through the tunnel]\n", public)
+	if found.Guessed {
+		out += "  tunnel URL       : the command printed this address. If it is not the tunnel's, do not open it\n"
+		if needsToken {
+			out += "  tunnel auth      : add the ?token=… of the web ui line above to it\n"
+		}
+	}
+	switch {
+	case !password:
+		out += "  tunnel auth      : WARNING Web UI password is not set; access is token-only\n"
+	case strict:
+		out += "  tunnel auth      : token and password are both required, also on this computer\n"
+	default:
+		out += "  tunnel auth      : the password alone opens it\n"
+	}
+	return out
 }
 
 func tunnelTargetFromEnv(web webUISurface) string {
@@ -98,13 +185,6 @@ func publicURLHost(raw string) string {
 		return ""
 	}
 	return u.Host
-}
-
-func tunnelPublicURL(raw string, web webUISurface, targetsWebUI bool) string {
-	if targetsWebUI && web.token != "" && (!web.passwordOn || web.passwordStrict) {
-		return urlWithToken(raw, web.token)
-	}
-	return raw
 }
 
 func urlWithToken(raw, token string) string {

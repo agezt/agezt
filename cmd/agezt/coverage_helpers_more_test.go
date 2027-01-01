@@ -140,9 +140,6 @@ func TestCoverageHelperTunnelAndRedaction(t *testing.T) {
 	if got := publicURLHost("not a url"); got != "" {
 		t.Fatalf("invalid publicURLHost = %q", got)
 	}
-	if got := tunnelPublicURL("https://public.example/app", webUISurface{token: "tok", passwordStrict: true}, true); !strings.Contains(got, "token=tok") {
-		t.Fatalf("tunnelPublicURL token = %q", got)
-	}
 	if got := urlWithToken("not a url", "tok"); got != "not a url" {
 		t.Fatalf("urlWithToken invalid = %q", got)
 	}

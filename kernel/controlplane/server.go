@@ -121,6 +121,7 @@ type Server struct {
 	// channel.Channel) so this package never imports the channel plugins. Nil
 	// until the channels are up; handleSend reports that as unavailable.
 	channelSendProvider func() ChannelSender
+	tunnelProvider      func() *TunnelInfo
 
 	// credChain is a short human-readable description of the resolved AWS
 	// credential chain (which keyless/ambient layers engaged — SSO, assume-role,
@@ -192,6 +193,9 @@ type HTTPBinding = system.HTTPBinding
 
 // ChannelInfo describes one configured messaging channel for `agt status`.
 type ChannelInfo = system.ChannelInfo
+
+// TunnelInfo is how the tunnel to the outside does, for `agt status`.
+type TunnelInfo = system.TunnelInfo
 
 // DiskFreeFunc returns the free (available) and total bytes for the filesystem
 // containing path (M131). The daemon injects a real implementation

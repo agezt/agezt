@@ -3402,6 +3402,18 @@ export interface StatusResponseSchedules {
   total: number;
 }
 
+/** StatusResponseTunnel */
+export interface StatusResponseTunnel {
+  console?: boolean;
+  guessed?: boolean;
+  needs_token?: boolean;
+  no_password?: boolean;
+  problem?: string;
+  service: string;
+  target?: string;
+  url?: string;
+}
+
 /** StatusResponse */
 export interface StatusResponse {
   active_runs: number;
@@ -3422,6 +3434,7 @@ export interface StatusResponse {
   schedules: StatusResponseSchedules;
   tenants?: number;
   tools: number;
+  tunnel?: StatusResponseTunnel;
   uptime_seconds: number;
   world_entities: number;
 }

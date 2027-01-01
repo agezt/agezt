@@ -127,6 +127,10 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  channels  : %s\n", strings.Join(parts, ", "))
 	}
 
+	if tun, ok := res["tunnel"].(map[string]any); ok {
+		fmt.Fprintf(stdout, "  tunnel    : %s\n", tunnelLine(tun))
+	}
+
 	// Mesh peers (M208) — the configured federation (AGEZT_PEERS), client-side. A
 	// cheap config snapshot only (no health probe — that's `agt doctor` / `agt peers`);
 	// tokens are redacted. Quiet when single-node so most operators see no noise.
